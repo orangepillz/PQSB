@@ -1,0 +1,24 @@
+name: COLDCARD protocol contract
+on:
+  push:
+    paths: ['pqai-btc-everything/implementation-app/**', '.github/workflows/coldcard-protocol.yml']
+  pull_request:
+    paths: ['pqai-btc-everything/implementation-app/**', '.github/workflows/coldcard-protocol.yml']
+permissions:
+  contents: read
+jobs:
+  protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13.1'
+      - name: Test deterministic and public wire contracts
+        working-directory: pqai-btc-everything/implementation-app
+        run: |
+          PYTHONPATH=. python -m unittest discover -s tests/coldcard -p 'test_*.py' -v
+          python tests/coldcard/vectors.py

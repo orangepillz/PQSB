@@ -215,3 +215,13 @@ source calls a position a gate and the commitments a pool.
 * Spends of every lock: accepted by Bitcoin Core's consensus library and a model of the script, refused when
   changed, and mined on regtest.
 * Not here: machine-checked proofs. A quantum attacker's search is not counted in the figures.
+
+## COLDCARD Q companion work
+
+The opt-in hardware-wallet companion is being developed in coordinated PRs.
+The [shared protocol and plan](docs/coldcard-protocol/README.md) specify
+seed-derived finite public vault batches and genuine PSBT/BBQr requests.
+Current protocol helpers alone do not turn this existing demo into a watch-only
+wallet: its ordinary flows still create and use secrets. Do not import hardware
+wallet records into the demo signing flows. The secret test fixtures are public
+and must never receive real funds.
