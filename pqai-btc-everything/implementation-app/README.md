@@ -216,12 +216,15 @@ source calls a position a gate and the commitments a pool.
   changed, and mined on regtest.
 * Not here: machine-checked proofs. A quantum attacker's search is not counted in the figures.
 
-## COLDCARD Q companion work
+## COLDCARD Q watch-only companion
 
-The opt-in hardware-wallet companion is being developed in coordinated PRs.
+Run `python tools/pqsb_app.py --watch-only` for the separate public-only mode:
+multiple named wallets, finite public batch import, transactional receive/change
+allocation, public backup/restore, and local Core balances/history. Follow the
+[launch and recovery guide](docs/coldcard-protocol/watch-app.md).
+
 The [shared protocol and plan](docs/coldcard-protocol/README.md) specify
-seed-derived finite public vault batches and genuine PSBT/BBQr requests.
-Current protocol helpers alone do not turn this existing demo into a watch-only
-wallet: its ordinary flows still create and use secrets. Do not import hardware
-wallet records into the demo signing flows. The secret test fixtures are public
-and must never receive real funds.
+deterministic recovery and genuine PSBT/BBQr requests. Device signing and the
+payment transport remain coordinated follow-up work. The original demo mode
+still creates and uses secrets; do not use it for hardware wallet records.
+Never fund the intentionally compromised test fixtures with real value.

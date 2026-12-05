@@ -10,9 +10,9 @@ existing defaults. New functionality is opt-in until its integration gates pass.
 | --- | --- | --- |
 | F1 reference contract and Q baseline | firmware | [merged #1](https://github.com/orangepillz/firmware/pull/1), `6c8b1e212b7137154a580682a1d39bbde4c5c6fb` |
 | F2 bounded native probe and architecture | firmware | [merged #2](https://github.com/orangepillz/firmware/pull/2), `5063e33418680e55227deaa632a1c4b8ee632e49`; no production signer |
-| C0 authoritative formats and fixtures | PQSB | this change; protocol 1, derivation 1; independent review before merge |
+| C0 authoritative formats and fixtures | PQSB | [merged #1](https://github.com/orangepillz/PQSB/pull/1), `e68db54b65a94b11eb94c6bc03d437000079ed3e`; CLEAN at `cd8187f5`, 27 tests and hosted checks pass |
 | F3 deterministic secrets, public export, durable authority | firmware | C0; active BIP39/passphrase lifecycle; finite allocation; recovery-safe journal |
-| C1 public wallet mode and chain tracking | PQSB | C0; multiple names, transactional allocation/import/backup, local Core, reorgs |
+| C1 public wallet mode and chain tracking | PQSB | this change on C0; public persistence/HTTP/Chrome and isolated Core regtest validation; Q export integration still pending F3 |
 | F4 complete crypto and PSBT authorization | firmware | F3; full SegWit pins and Legacy engines; independent script reconstruction; disclosure persistence |
 | C2 PSBT, BBQr and camera/result verification | PQSB | C1; actual wire requests, bounded local transport, reconciliation, Legacy funding PSBT |
 | F5 Q review/BBQr UX and tooling | firmware | F4 + C2; resumable bounded search, result display/re-export, microSD fallback |
