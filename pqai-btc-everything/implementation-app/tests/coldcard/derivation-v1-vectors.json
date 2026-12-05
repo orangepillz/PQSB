@@ -106,6 +106,7 @@
       ],
       "auxiliary": [],
       "cosigner": "862d464032ffa1c5aa791d802fcbd90379a7bfcac7060e5dab8751a58a420fa6",
+      "wallet_tag": "9af9ba5f8ec79a5469c33ddaa771e818fa0ee027bbd8ec6e9eb283f3b2b9cd06",
       "public_key": "0254e7f6bbdedf875361e3ad46af9238e9b4c4ffe679c8e58ad24244bfc9ca629f",
       "commitments": [
         "3073f5eace422851b6ed71cb9e48bafe2d1c5753",
@@ -286,6 +287,7 @@
       ],
       "auxiliary": [],
       "cosigner": "b69d8d752e37755cd70cc81277413afe6dccbbc045a1a1d80ee370d2c3950995",
+      "wallet_tag": "c3c0c5f849c217ce42272c59c690793148280008f29086fc2ab664112dcd54d9",
       "public_key": "032a78cafdf3fd762fb91a4261a4e0327d7de389b99f5e6d9ba530254fe5a023d7",
       "commitments": [
         "3fb4f67b6e1f83a3769b762d04550cfc94136ff1",
@@ -466,6 +468,7 @@
       ],
       "auxiliary": [],
       "cosigner": "8a53b35f82ebba524e9f0ceee72c6cc0cf510e3e364e2e310eea28f286372f9f",
+      "wallet_tag": "50948b68eb24055f060424eb08cf6f3442578f116a7cbe0ab52052419287016f",
       "public_key": "0226ebfcf526d6ac8c2d8dab5fa48370469f8cf652984eeec0712f6840fd01013a",
       "commitments": [
         "314b20e7779699ca418cf4ca74599c3bf59f3d2a",
@@ -655,6 +658,7 @@
       ],
       "auxiliary": [],
       "cosigner": "6b229d9cd3e3dcc93f6ea7b1ee6c373ef96553cd9eeff42f1a16a728291785e7",
+      "wallet_tag": "6d0537e3c7c8d92bd3a569d69bf4d3d0834978b12951b2555a890a8d107c02c7",
       "public_key": "03c5c7c548f7d5b3efedc3346249da649c904175727fff0dac9862e5ce0b8e9d59",
       "commitments": [
         "ed931d80ba795e3a40c3fecdc767d21d641dbaf5",
@@ -844,6 +848,7 @@
       ],
       "auxiliary": [],
       "cosigner": "6696370145a4da4eac80404547a3e292a0287b8a54a7f524ec7775717bcc87f6",
+      "wallet_tag": "0bf6ad5b2d857b6a272c21defb5f9a62b942bac7d7f255b1dd873737d7e74b5e",
       "public_key": "037ed528a76a66abf607ab32558416d250c244ced430478f679a21a940b00dd54f",
       "commitments": [
         "7f5d4ba24d009086954092acdc47b95d61967109",
@@ -1033,6 +1038,7 @@
       ],
       "auxiliary": [],
       "cosigner": "e6446aca1b9282e371f673003eacfa813f976ae63a449c4ec3fcfc583f37d155",
+      "wallet_tag": "55bf25753ae24752bf2a2f293a17fdf55a51ffaaa16add22e820d2653344f2fe",
       "public_key": "022c412dad28421ce23e0eb5b9adc16dc576efc20afa146f6b60e204bec07d3add",
       "commitments": [
         "aef3af71d5714c01ebf6f354c5edc2aeb4cbf653",
@@ -1506,6 +1512,7 @@
         "075c218f94ce28033af437adae47e3428c9fecae4ca0721338614f7538120bb5"
       ],
       "cosigner": "2ca81d850ebd8b1991c12ef64050b5f51142d0ee0d388bd6836a75cccb398fb7",
+      "wallet_tag": "b7cf048ba0a897c1f190c0b7eb77101fc794136d4ff090534f756e97ddc30bc3",
       "public_key": "0230fcaacb5f3beb30727b487f455d19c5c4d3d4d5c0b3cc89a309a02fc959543b",
       "commitments": [
         "7e38060ba6ea0f242b3e0ef2650a9e18d1fb5a8b",
@@ -2257,6 +2264,7 @@
         "c1ad1e6e7c0144af735718ee13dffd1759d435e33c0402e0459bb61d70c08311"
       ],
       "cosigner": "e5bdeb621c9dac5d8f10bcaaee90a712ae2f4b454a2429730b837c77835d24e3",
+      "wallet_tag": "91dad52406188b43cbf49606dcff5191822142bbc4d52dfc16faeb7a93661373",
       "public_key": "02f353eba307ce33126ff7d8c6a64ad5d40e8e1637fc1c74737b26ec53ac9c8d7f",
       "commitments": [
         "698acb7104b59ec3a505c93405144da1e50c7509",
@@ -3008,6 +3016,7 @@
         "d2abbba397572adea423afa62a5d238ba1ef11153f9fa2cbbb958dc8152e2894"
       ],
       "cosigner": "943ddc9893b1179d3bad4f3b3e4b438546afbab5b3378bdce1626486077e66af",
+      "wallet_tag": "b84524ecdd414b5dcca3b5e2f6eb5872dd25eedf5372c0fcdf1452f114292a0e",
       "public_key": "0364b37d1497ca9e20e9a2dba9c3c377587925ceaab1b73157519f93138c1f311c",
       "commitments": [
         "504108fe86a5fcc85295aca521463398c37d8013",
@@ -3759,6 +3768,7 @@
         "6a804732c8e2f3155dafb252adbf50e1683816f6c49b01e3eda72441963927ab"
       ],
       "cosigner": "b3cbc3d0bb231a06c01b1b4fdb14959ad2815875d5913094fdcae2664d20f3c7",
+      "wallet_tag": "36cba4b947b7b1ab66f97e5ad51fcb3b2ac529aeb93a9b1c10906712b39b9df4",
       "public_key": "0346d1731591f1328b31b8223b0700eb5d6a4a68cc3c82d527108b3423d4a3c658",
       "commitments": [
         "5e6f2a05af1e10a29e952e4f52ad09da688d7011",
@@ -4510,6 +4520,7 @@
         "27110150a673a3ab215ec1a5c1f9ca2271cb1956dcb57dd0c205fbb230f4cf24"
       ],
       "cosigner": "6b3e4ac279deae871fb0b4b6cf45d86d556c4b42e741b6b85e8a76ebe2a590f5",
+      "wallet_tag": "d7f6248de8e17cbf7066afe5a2fb825a489659a516b8692db96055aeaa373835",
       "public_key": "03794ae544d88cffd5630225fbf9db79fac817fed26d71938dd71178e89d44da59",
       "commitments": [
         "21a096ebafeb66424fa6c6109abdd6cdbe4335ca",
@@ -5254,6 +5265,7 @@
         "6f85138fbe2c3c698053d429b281f18899498cc1f905e60b3bfa5283b9a9286d"
       ],
       "cosigner": "995e160099eba02b482840e47268ff92360343f074f325afe3c3a9ba48e72606",
+      "wallet_tag": "1a8bee6a40f2086d8f060d0615d8519ee3f5282db99ab9383339d0a555fbe72f",
       "public_key": "037342fcd6f47507bdda4a3a454c659ef10b3bc68c5b04c260ac5fd9176ac07391",
       "commitments": [
         "c64c38a3cc28c84cfdc1653fe6c0b8cac939762e",
@@ -5987,6 +5999,7 @@
         "41ef32cbf513e1c110edc20dfde94b801ee4db7feeb705ce5eca821f54887a23"
       ],
       "cosigner": "b8df191a55dfd65bb33a04416b77154ce0d81d7216db16ea74e46c214ab1f381",
+      "wallet_tag": "0e9ca1a1049d3ab0f481d83c0db9631c726f7008ace571a55867d0987c7c0e85",
       "public_key": "03849b648af0d73c3871adc15d44de001f7165dd3e0b13760f244f91e2d06e9e11",
       "commitments": [
         "658cf0e378db88a2b55d07fc13535624d0213f0f",
@@ -6443,6 +6456,7 @@
       ],
       "auxiliary": [],
       "cosigner": "75d8b12dce0ee1f11642c3a9ce4b11a779e8e163f6a0cfc60270ace7e888b858",
+      "wallet_tag": "d8854352a9dbfc43b8d34e48f4a13c77d8c26625f43579035d8898c24461f135",
       "public_key": "0342a234e87cd76e1033fbc1442b0941c0a6378f2449dde7925d927324a5f18f9c",
       "commitments": [
         "6d61947bfc424bbf23f7b0622c5339427a9a4790",
@@ -6623,6 +6637,7 @@
       ],
       "auxiliary": [],
       "cosigner": "87f06e401ad369f340bd7c83694e09e2f05c728183eeed7f90da9f85880f6d4d",
+      "wallet_tag": "88c3f20b15dada09691cf2411d4ebec0e4b333fc3343728c31b194514a67f536",
       "public_key": "02110146cfe652aa1a6a847f6b64100b0493bd5b1060a50aefa4de3ee62a86ba4f",
       "commitments": [
         "4101b427838df38eb5ee50e16175bc896a4cdf41",
@@ -6803,6 +6818,7 @@
       ],
       "auxiliary": [],
       "cosigner": "3bbbdfb4a504046d0585c44178c9de36eff63ddf4797965c2b12e95e823de6c7",
+      "wallet_tag": "a5ebbdc616e4635fb4013127d8492c86e3d140bb6f22620c618ee5eb03579545",
       "public_key": "03c834309239601ad88f5e2cab742a64790509231273799c5910330417dd91fe07",
       "commitments": [
         "a55a632b112b2d821368d38c4a97feab4fc56101",
@@ -6992,6 +7008,7 @@
       ],
       "auxiliary": [],
       "cosigner": "9d0c3837ed5667a87448675a11865f5c25f571a28f54e2e9d2d9ce3c58e675ef",
+      "wallet_tag": "101dac689fc1e6f7e2056169745d4dd59521c52b3e9c99e81927fbe3f3168fa2",
       "public_key": "022b1cb7feefcdb99ddacb093be70894c58983cf769e8733a31b220858f9fd8951",
       "commitments": [
         "8e1dcb014a23d9cd43f99a21d8c4465bf191f037",
@@ -7181,6 +7198,7 @@
       ],
       "auxiliary": [],
       "cosigner": "3d3481997bab4057aeeaf396f08393c7f071b1345c6f7a5e106aef69caf9b3a8",
+      "wallet_tag": "d40766e347f47f340e8b53ce808a61f0c57bde80d7ee968b94ba278a9209f60a",
       "public_key": "02b502dc61702f3ed48447bdf4c1f67f3ab5c26f1e45e254b28760023a8ef124cd",
       "commitments": [
         "8c756ac822228cdabe75b37d5bde0b7b73ed0884",
@@ -7370,6 +7388,7 @@
       ],
       "auxiliary": [],
       "cosigner": "fad3685d3cbc36eac6eedc38ff9863d7c509a665c1b880425ac23559c931922d",
+      "wallet_tag": "c1bd05c1e55401e4778b8da1bb985177c77abcac2670864cf0b010da0f3283ab",
       "public_key": "035fca4ab423127151734e991601c433a9eba6c6356a10aa7d537ee98643e1c841",
       "commitments": [
         "7bd56d03955240607dd774a7b2e7162968a87af0",
@@ -7843,6 +7862,7 @@
         "53af6b4bffde57bc8a07d1d725fe893c094fde80882865cadf011027ad89c4a6"
       ],
       "cosigner": "ef89a6ba1d62d3a9b524488d4914c778c2efe07f3a00e0de901ae396bc3312bc",
+      "wallet_tag": "d697462042f8839335043d58f43e0f324ec32f286f140fffd373efcfb44a52da",
       "public_key": "030014ae0e0e0714f46150be7d828f20801ae0755b614b6be1177c9de01c235129",
       "commitments": [
         "4f73051867b6f40e48263a1722c7c5a542e19b0a",
@@ -8594,6 +8614,7 @@
         "61200676eb5d0bfab27ef1c4202717a273d7c109d12fe1980055b2571ad269a6"
       ],
       "cosigner": "70095002ab00ccbe2185c3852cc595e56a4be55758f5a6c6caf66a3d3853f755",
+      "wallet_tag": "7948e5263a83d52fbb04dd2729dda85ea5e66c1e95e2d23f378d9d9de04e1a46",
       "public_key": "034327344da062c1f6aac51f4015c9c4a47814d6bcd003aad0ffafab7174ef0a70",
       "commitments": [
         "114980c7fa56d2e52e0af27faef506c83cc0eae5",
@@ -9345,6 +9366,7 @@
         "b9f529fa68c212df28384bfd9f2ebcf13bdcaf010c8b265cc003274ed68b47ec"
       ],
       "cosigner": "6c2b6187a4c2192f5baebe14ca21acbd2360c47c1cb4fd87e59414720f67f374",
+      "wallet_tag": "6dc15b6d32ecc45ba52da7d38c6366ddedcfad65b5f3bd79f02d205e2eb479a5",
       "public_key": "02bc5219a13c699e71c0f393032801724ff46c6a26c6a8bdd84afc8397de23951d",
       "commitments": [
         "95ea3e86b3ddbcbee066737f02fcfae7d708aec7",
@@ -10096,6 +10118,7 @@
         "5e3a5594465aa68e69c81fdde98680c29afaf64311359ddff681b98b4a0fae8a"
       ],
       "cosigner": "be8dadd6402b61abce7109f2f9a3f54c92f87df40962a56d558c10425dd4a563",
+      "wallet_tag": "340764e52a5d14f6e70fb2f495ddd3c226618df59d7b802a1b10b65983fee313",
       "public_key": "02570ff249a70f5616179a23fe8ddfb869928b383c04dcc32c19610d04d65b2f52",
       "commitments": [
         "7bd2eb4f4e86177f9d82cf1b44a425fbe6dcd05f",
@@ -10847,6 +10870,7 @@
         "9e792f8ce82a2f92f253f41687cc012d9d95eb98b917ecf34633fdafc7e028ca"
       ],
       "cosigner": "65e2ec2f8546be9563f86138456f2263c999658465b2505c1223b1a1fc2e114a",
+      "wallet_tag": "b933d232495f2b20c71a34d5aa3c34f4f508dfe9d976102a9e6c9d2ceb3d8b87",
       "public_key": "03ada71cc803a71fb3638aeb63e7b2aa019f4d1b81f11a5762755adc92050d6515",
       "commitments": [
         "20d58fe469a70a169c350c183a09280c84a0e98a",
@@ -11591,6 +11615,7 @@
         "a561b479c675da0fa6b812e77033b930e63278a249d9d6afa8e906b89d6548b2"
       ],
       "cosigner": "8b1f22785e618c81c2a28770a232630260a086c385a4a3269f020d29825fed96",
+      "wallet_tag": "f1553fec21255cbf59d25bb56fdba2bfcd78041093bf35f162d1a40326d24971",
       "public_key": "03fe60ee7bfd229eff8172de4221af294eda26f1fbd70cebadfa4c00351e74f4d1",
       "commitments": [
         "afe52a8f4dc048731f3fc993552006ecc190c679",
@@ -12324,6 +12349,7 @@
         "0c8e8965d6fa6efe83951ca61b61b7d3235a2fc034b86944bf66b837ff10b0ae"
       ],
       "cosigner": "a4a4e76da3764927b1c44561df0928e1983f413da1ff4de86f5d703430d2a273",
+      "wallet_tag": "23670ebaa617eb76ba3cba7fa8b8d653eb3fee9d502414ffecd0d9c67b056553",
       "public_key": "0382bbdd623334e8eb8d01f1763f385b378df3402f4c12ed22bcde2a2b0a0c4de2",
       "commitments": [
         "f467dfafa941ccca03cc50584cfaa40b34d1fefa",

@@ -57,7 +57,7 @@ def generate():
                             role=coord.role, index=coord.index, version=coord.version,
                             coordinates_hex=coord.encode().hex(), scalars=[[f'{s:064x}' for s in row] for row in secret['scalars']],
                             auxiliary=[x.hex() for x in secret['auxiliary']], cosigner=f'{secret["cosigner"]:064x}',
-                            public_key=lock.pub.hex(), commitments=[x.hex() for x in lock.coms], script_hex=lock.script.hex(),
+                            wallet_tag=derive.wallet_tag(seed, coord).hex(), public_key=lock.pub.hex(), commitments=[x.hex() for x in lock.coms], script_hex=lock.script.hex(),
                             script_sha256=hashlib.sha256(lock.script).hexdigest())
                 if construction == 'segwit-pins':
                     item['address'] = p2wsh_address(network, lock.script)

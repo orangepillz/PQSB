@@ -62,6 +62,19 @@ class DerivationTest(unittest.TestCase):
         different_passphrase = derive.derive(vectors.bip39_seed(passphrase=''), self.coord)
         self.assertNotEqual(original['scalars'], different_passphrase['scalars'])
 
+    def test_public_wallet_tag_separates_seed_and_passphrase(self):
+        tag = derive.wallet_tag(self.seed, self.coord)
+        self.assertEqual(len(tag), 32)
+        self.assertEqual(tag, derive.wallet_tag(self.seed, replace(self.coord, role='change', index=123)))
+        for seed in (vectors.bip39_seed(passphrase=''), bytes(range(64))):
+            self.assertNotEqual(tag, derive.wallet_tag(seed, self.coord))
+        for coord in (replace(self.coord, network='main'), replace(self.coord, profile=88),
+                      replace(self.coord, account=b'\x01' * 32)):
+            self.assertNotEqual(tag, derive.wallet_tag(self.seed, coord))
+        for bad in (b'', bytearray(64)):
+            with self.assertRaises(ValueError):
+                derive.wallet_tag(bad, self.coord)
+
     def test_coordinate_encoding_and_validation(self):
         self.assertEqual(len(self.coord.encode()), 47)
         self.assertEqual(self.coord.encode().hex(), '000101000050' + '00' * 32 + '00' + '00' * 8)

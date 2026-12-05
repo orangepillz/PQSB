@@ -102,6 +102,24 @@ host solver jobs. Seed/passphrase/network/construction/profile/account/role/inde
 separation follows from the keyed context; future versions use distinct version
 encoding and must preserve the old implementation.
 
+## Public wallet identity tag
+
+Derive a public, seed-bound wallet tag separately from every secret purpose:
+
+```
+wallet_tag32 = H(root, ASCII("COLDCARD-PQSB/WALLET-TAG") || 00 || coordinates47[0:38])[0:32]
+```
+
+The slice contains version, network, construction, profile and account, excluding
+role and vault index. Both slices select bytes, not hexadecimal characters.
+Export this tag in every public batch and include it in the public wallet-id
+hash defined in public-v1.md. The Q recomputes the tag from its active BIP39
+context for wallet comparison. Different seeds/passphrases at the same public
+coordinates therefore have different tags and wallet IDs. Tags are deliberate
+public HMAC outputs under a separate domain, not secret roots, scalar tables,
+openings or signing authority. Public parsing cannot authenticate a supplied
+tag; Q must still reconstruct and verify each receiving/input/change script.
+
 ## Unbiased sampling and shuffle
 
 Uniform(m), for 1<=m<=2^256, produces an integer in [0,m). For m=1, return zero
