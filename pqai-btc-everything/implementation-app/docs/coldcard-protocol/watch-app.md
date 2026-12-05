@@ -2,7 +2,7 @@
 
 This is an explicit mode of the existing `tools/pqsb_app.py` application. It
 stores only imported public vault material, names, address allocation and chain
-observations. Its HTTP routes cannot invoke the old demo's secret creation,
+observations, immutable PSBT requests and verified final transactions. Its HTTP routes cannot invoke the old demo's secret creation,
 deposit keys, solver, signing or private-key Core wallet management. The ordinary
 demo remains available separately; never use its secret workflows for hardware
 wallet imports.
@@ -14,7 +14,8 @@ Python 3.12 or later, standard library only. From implementation-app:
 ```sh
 python tools/pqsb_app.py --watch-only --watch-db /absolute/path/public-wallets.sqlite3 \
   --core-regtest-url http://127.0.0.1:18443 --core-regtest-cookie /absolute/path/regtest/.cookie \
-  --core-main-url http://127.0.0.1:8332 --core-main-cookie /absolute/path/main/.cookie
+  --core-main-url http://127.0.0.1:8332 --core-main-cookie /absolute/path/main/.cookie \
+  --watch-consensus-verifier /absolute/path/qsb_verify
 ```
 
 Omit overrides to use network-specific local Core defaults and cookie paths.
@@ -29,7 +30,7 @@ browser responses or public backups. Only literal loopback endpoints (or
 localhost forced to loopback) are accepted; redirects and environment proxies
 are not used. There is no external data-provider fallback. Mainnet reads need
 an archival synchronized Core node for complete initial history. Mainnet
-broadcast is not performed by this increment.
+broadcast is supported only by an explicit user action on a verified SegWit payment; automated validation never broadcasts mainnet.
 
 ## Public wallet use
 
@@ -48,9 +49,7 @@ if their complete public data agree. Global commitment/script collision checks
 reject reused material. Indices remain decimal strings, including above 2^53.
 
 Legacy displays its exact bare script instead of inventing an address. Its
-nonstandard funding and accepting-miner requirements remain in force. Genuine
-externally signed Legacy funding PSBTs and payment preparation are C2 work, not
-a host deposit-key workaround.
+nonstandard funding and accepting-miner requirements remain in force. The Legacy funding form builds a genuine ordinary PSBT from an unsigned external input template, complete previous transactions, a target amount, fee and external change address. Its outputs are replaced with the exact bare vault script and requested external change. Ordinary funding inputs are limited to P2PKH or native P2WPKH, which the pinned verifier fully supports. Sign and finalize it externally, then import finalized PSBT or raw transaction bytes. The companion has no deposit private key and no partial-signature finalizer. Verified Legacy funding and spends are exported for a separate accepting-miner workflow; the app never automatically submits them to ordinary relay.
 
 Refresh advances a whole-block historical scan in 100-block chunks. While the
 page remains open it requests further chunks until caught up or stopped. Pause
@@ -102,8 +101,52 @@ and exercise watch actions; demo routes stay unavailable even with a valid token
 Headless Chrome exercises import, allocation, offline observation, backup,
 restoration, reload persistence and narrow layout without JavaScript errors.
 
-This increment does not yet deliver a Q-generated public batch, device signing,
-PSBT payment preparation, two-way BBQr, or a consensus-validated PQSB spend. Those
-remain explicit coordinated gates. No physical Q scanner or persistence test was
-performed. See [storage](watch-storage.md), [chain](watch-chain.md) and
-[the coordinated plan](plan.md).
+The native F4 signer fixtures interoperate with the companion. Full Q menu/scanner
+integration and live-chain payment/mining remain F5–F6 gates. No physical Q
+scanner or persistence test was performed. See [transport](transport.md),
+[storage](watch-storage.md), [chain](watch-chain.md) and [the coordinated plan](plan.md).
+
+## Preparing and returning payments
+
+Refresh complete history, select one mature confirmed vault, and enter recipient,
+amount and fee in satoshis. Optional change consumes a fresh imported change vault
+in the same database transaction as request creation. Cancellation never releases
+either reservation. One vault supports one distinct request, even if multiple
+payments were sent to its script. A pruned funding transaction may be supplied as
+a file, but does not replace current local Core evidence that the input is unspent.
+
+Display the unsigned PSBT as BBQr type P, including single-frame payloads. Adjust
+density/speed, pause or cancel; `.psbt` download remains available. Select the
+original request before scanning the Q result (P or T) or uploading it. Public
+batch camera imports use J. Camera access requires browser permission and a
+secure local origin. Cancelling or switching wallets stops capture and discards
+incomplete frames. No vendor code is fetched from a CDN.
+
+`--watch-consensus-verifier` must name an absolute executable path to the pinned
+reference `qsb_verify` binary (build with `cargo build --release --locked` in
+`verifier/`). It receives only public script, amount, finalized transaction and
+input index. A result is persisted as verified only after reconciliation with
+the immutable original and successful independent script execution. Missing or
+failed verification prevents result export and broadcast. Both P and T exports
+are available after verification. Core acceptance is a separate policy check;
+only the explicit broadcast button submits a verified SegWit payment.
+
+Backup version 2 includes requests and final public bytes. Restore retains
+reservations but clears trusted verification and chain status. Select a restored
+request and use **Reverify restored result** before exporting or submitting it.
+This verifies the saved result; it never grants permission for a new Q disclosure.
+Mempool eviction or a reorg can change a request's observed state back to
+authorized or conflicted, but cannot recycle its input/change allocation.
+
+Additional checks:
+
+```sh
+python tests/coldcard/test_payment.py --consensus-verifier /absolute/path/qsb_verify
+node tests/coldcard/browser_transport.cjs
+PQSB_CONSENSUS_VERIFIER=/absolute/path/qsb_verify node tests/coldcard/browser_payment.cjs
+```
+
+The payment browser test uses public F4 fixtures, rendered QR decoding, camera
+video input, the real verifier and restart persistence. Its Core is synthetic;
+it does not establish mempool acceptance or mining. The transport test covers
+malformed frames, bounded decompression, interruption and camera cleanup.

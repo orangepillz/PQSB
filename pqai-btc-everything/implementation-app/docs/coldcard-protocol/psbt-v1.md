@@ -17,7 +17,7 @@ scriptSigs/witnesses and unsupported transaction shapes are errors.
 
 The generic codec caps files at 512,000 bytes, each map at 1,024 records, keys
 at 1,024 bytes, and transaction inputs/outputs at 256 each. PQSB requests have
-stricter shape limits: version 2; exactly **one PQSB input**; one recipient and
+a **32,768-byte device request limit** and stricter shape limits: version 2; exactly **one PQSB input**; one recipient and
 optionally one PQSB change output; no additional or presigned inputs. This first
 version does not support consolidation or mixing PQSB and ordinary inputs.
 Legacy funding uses an ordinary externally signed PSBT, separate from a PQSB

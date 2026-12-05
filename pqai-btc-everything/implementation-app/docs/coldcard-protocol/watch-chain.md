@@ -1,6 +1,6 @@
 # Watch-only chain observations
 
-The companion's Core client is read-only and restricted to an explicit loopback HTTP endpoint and cookie file. It checks the selected chain and genesis hash. Its RPC allowlist contains block, chain and mempool reads; it cannot create Core wallets, generate addresses, sign, mine or broadcast. Public vault scripts are reconstructed locally from imported public batches. No seed, scalar pool or PQSB signing capability is required by the store or scanner.
+The companion's generic Core call capability is read-only and restricted to an explicit loopback HTTP endpoint and cookie file. It checks the selected chain and genesis hash. Its RPC allowlist contains block, chain and mempool reads; it cannot create Core wallets, generate addresses, sign or mine. Separate explicit methods perform `testmempoolaccept` and `sendrawtransaction`; the payment API admits only a previously reconciled and independently verified result, checks its returned txid, and permits automatic relay submission only for SegWit payments. Public vault scripts are reconstructed locally from imported public batches. No seed, scalar pool or PQSB signing capability is required by the store or scanner.
 
 Observations are cached public data, not authority to disclose secrets. Scans start at genesis and advance in bounded chunks, retaining block hashes to detect reorganizations. Newly imported coverage invalidates observations. A complete scan requires the local node to be synchronized and the observed tip to remain stable through mempool collection. Pruned history, transport failures, mempool limits or races produce an explicit provisional/unavailable result. Previously observed balances are provisional on failure and available balance is zero. A successful later mempool observation may classify an absent transaction as dropped-or-unknown; absence alone is not proof of a conflict.
 
@@ -31,3 +31,18 @@ The harness creates its own temporary datadir, selects regtest explicitly, disab
 A `finally` block stops only the process started by the harness, escalating to terminate/kill if RPC shutdown fails. Temporary node and store files are removed. No mainnet connection, physical device or real funds are involved.
 
 This demonstrates public watch storage and actual Core funding observations. It does **not** demonstrate a Q-generated batch, PQSB signing, a PQSB spend, consensus verification of that spend, QR transport, physical-device behavior, or production authority history. Faucet private-key operations belong only to this optional test harness and must never be imported into application watch mode.
+
+## Payment freshness and funding conflicts
+
+Preparation requires complete observations checked within 120 seconds, a mature
+confirmed input without a pending spender, an identical fully synchronized Core
+tip, and fresh `gettxout` evidence including mempool spends. Complete funding
+transaction bytes are independently hashed by the payment builder before any
+reservation commits. A file may supply pruned bytes, but cannot supply unspent
+status. Exact retries recover the original stored request without node access.
+
+Verified external funding inputs are also tracked for conflicting spends, without
+counting them as owned balance. Newly tracked inputs invalidate historical
+coverage so an earlier confirmed competitor is not missed. Reorg/eviction status
+updates never release the request or its target vault. A policy check is distinct
+from consensus verification and does not broadcast; each submission is explicit.

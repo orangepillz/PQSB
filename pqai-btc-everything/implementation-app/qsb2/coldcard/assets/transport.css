@@ -1,0 +1,5 @@
+.bbqr-card { width: 100%; max-width: 42rem; margin: 1rem auto; padding: 1rem; box-sizing: border-box; border: 1px solid #abb6c4; border-radius: .6rem; background: #fff; color: #172334; }
+.bbqr-card canvas { display: block; max-width: 100%; height: auto; margin: auto; image-rendering: pixelated; }
+.bbqr-card p { overflow-wrap: anywhere; text-align: center; }
+.bbqr-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.bbqr-controls button, .bbqr-controls select { min-height: 2.75rem; max-width: 100%; font: inherit; }
