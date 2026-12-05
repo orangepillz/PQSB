@@ -1,4 +1,7 @@
-"""Public-only, local Bitcoin Core observations. No wallet or signing RPCs."""
+"""Public-only local Core observations and explicit finalized-transaction submission.
+
+The generic call capability stays read-only. No wallet or signing RPCs exist.
+"""
 import base64
 import copy
 from decimal import Decimal
@@ -13,7 +16,7 @@ GENESIS = {
     'main': '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
     'regtest': '0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206',
 }
-READ_METHODS = frozenset(('getblockchaininfo', 'getblockhash', 'getblock', 'getrawmempool', 'getrawtransaction'))
+READ_METHODS = frozenset(('getblockchaininfo', 'getblockhash', 'getblock', 'getrawmempool', 'getrawtransaction', 'gettxout'))
 
 
 class CoreError(RuntimeError):
@@ -37,6 +40,28 @@ class CoreRPC:
     def call(self, method, *params):
         if method not in READ_METHODS:
             raise CoreError('RPC method is outside watch-only read capabilities')
+        return self._request(method, params)
+
+    def preflight(self, raw):
+        """Policy check only; never submits a transaction."""
+        _transaction_bytes(raw)
+        require_current(self, self.network)
+        result = self._request('testmempoolaccept', ([raw.hex()],))
+        if type(result) is not list or len(result) != 1 or type(result[0]) is not dict:
+            raise CoreError('Malformed Core policy result')
+        value = result[0]
+        if type(value.get('allowed')) is not bool:
+            raise CoreError('Incomplete Core policy result')
+        return dict(allowed=value['allowed'], txid=_hash(value.get('txid')),
+                    reason=str(value.get('reject-reason', value.get('reject-details', '')))[:240])
+
+    def broadcast(self, raw):
+        """Explicit submission; callers must first reconcile and verify the result."""
+        _transaction_bytes(raw)
+        require_current(self, self.network)
+        return _hash(self._request('sendrawtransaction', (raw.hex(),)))
+
+    def _request(self, method, params):
         connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
         try:
             # Read each call so a Core restart's rotated cookie is honored. No proxies or redirects.
@@ -61,6 +86,82 @@ class CoreRPC:
             raise CoreError('Local Core connection or response unavailable') from None
         finally:
             connection.close()
+
+
+def _transaction_bytes(raw):
+    if type(raw) is not bytes or not 10 <= len(raw) <= 512_000:
+        raise ValueError('Expected bounded finalized transaction bytes')
+
+
+def require_current(rpc, network):
+    """Verify identity and synchronization before payment-related node operations."""
+    if network not in GENESIS or getattr(rpc, 'network', network) != network:
+        raise CoreError('Core network does not match this wallet')
+    info = rpc.call('getblockchaininfo')
+    if (type(info) is not dict or info.get('chain') != network
+            or rpc.call('getblockhash', 0) != GENESIS[network]):
+        raise CoreError('Core chain/genesis does not match this wallet')
+    height = info.get('blocks')
+    if (type(height) is not int or height < 0 or info.get('initialblockdownload') is not False
+            or type(info.get('headers')) is not int or info['headers'] != height):
+        raise CoreError('Core is not fully synchronized')
+    best = _hash(info.get('bestblockhash'))
+    if rpc.call('getblockhash', height) != best:
+        raise CoreError('Core tip changed; refresh and retry')
+    return height, best
+
+
+def payment_input(snapshot, rpc, outpoint, supplied_funding=None):
+    """Select a fresh observed UTXO and obtain its complete public funding bytes.
+
+    The payment builder independently parses/hashes these bytes before persisting
+    any request. An explicit file can supply pruned raw data, never chain status.
+    """
+    if type(outpoint) is not str or not re.fullmatch(r'[0-9a-f]{64}:(0|[1-9][0-9]{0,9})', outpoint):
+        raise ValueError('Invalid selected outpoint')
+    txid, index = outpoint.split(':')
+    vout = int(index)
+    if vout > 0xffffffff:
+        raise ValueError('Invalid selected output index')
+    observation = snapshot.get('observation') or {}
+    view = observation.get('view') or {}
+    checked = view.get('checked_at')
+    if (view.get('status') != 'current' or view.get('provisional') is not False
+            or view.get('complete_history') is not True or type(checked) is not int
+            or not 0 <= time.time() - checked <= 120):
+        raise CoreError('Refresh complete wallet history before preparing a payment')
+    candidates = [u for u in view.get('utxos', []) if u.get('outpoint') == outpoint]
+    if len(candidates) != 1:
+        raise CoreError('Selected input is not an observed unspent vault')
+    coin = candidates[0]
+    if coin.get('status') != 'confirmed' or coin.get('mature') is not True or coin.get('pending_spenders'):
+        raise CoreError('Select a mature confirmed vault without a pending spend')
+    tip = require_current(rpc, snapshot['network'])
+    checkpoints = observation.get('checkpoints', [])
+    if not checkpoints or tip != (len(checkpoints)-1, checkpoints[-1]):
+        raise CoreError('Wallet observation is behind Core; refresh before preparing')
+    current = rpc.call('gettxout', txid, vout, True)
+    vault = next((v for v in snapshot['vaults'] if (v['role'], v['index']) == (coin['role'], coin['index'])), None)
+    if (type(current) is not dict or vault is None or current.get('bestblock') != tip[1]
+            or _sats(current.get('value')) != coin['value']
+            or type(current.get('scriptPubKey')) is not dict
+            or current['scriptPubKey'].get('hex') != vault['script_pubkey']
+            or type(current.get('confirmations')) is not int or current['confirmations'] < 1
+            or type(current.get('coinbase')) is not bool
+            or (current['coinbase'] and current['confirmations'] < 100)):
+        raise CoreError('Selected vault is spent or its funding observation changed')
+    if supplied_funding is None:
+        blockhash = _hash(coin.get('blockhash'))
+        encoded = rpc.call('getrawtransaction', txid, False, blockhash)
+        if type(encoded) is not str or len(encoded) > 1_024_000 or not re.fullmatch(r'(?:[0-9a-f]{2})+', encoded):
+            raise CoreError('Core funding transaction is unavailable or malformed')
+        raw = bytes.fromhex(encoded)
+    else:
+        raw = supplied_funding
+    _transaction_bytes(raw)
+    if require_current(rpc, snapshot['network']) != tip:
+        raise CoreError('Chain changed while reading funding; refresh and retry')
+    return dict(coin), raw, vout
 
 
 def _hash(value):
@@ -161,9 +262,22 @@ def scan(snapshot, rpc, max_blocks=100, max_mempool=20_000):
     """
     if type(max_blocks) is not int or not 1 <= max_blocks <= 2000:
         raise ValueError('scan chunk must be 1..2000 blocks')
+    tracked = snapshot.get('tracked_outpoints', ())
+    if type(tracked) not in (list,tuple,set) or len(tracked)>4096:
+        raise ValueError('tracked funding inputs must be a bounded collection')
+    for point in tracked:
+        if (type(point) is not str or not re.fullmatch(r'[0-9a-f]{64}:(0|[1-9][0-9]{0,9})',point)
+                or int(point.split(':')[1])>0xffffffff):
+            raise ValueError('invalid tracked funding outpoint')
+    tracked=set(tracked)
     network = snapshot['network']
     scripts = {v['script_pubkey']: (v['role'], v['index']) for v in snapshot['vaults']}
     state = copy.deepcopy(snapshot.get('observation') or dict(checkpoints=[], records={}))
+    if tracked - set(state.get('tracked_outpoints', ())):
+        # Earlier scans did not retain unrelated external spends. New funding
+        # input tracking therefore requires complete historical coverage again.
+        state['checkpoints'] = []
+    state['tracked_outpoints'] = sorted(tracked)
     state['status'], state['error'] = 'scanning', None
     try:
         info = rpc.call('getblockchaininfo')
@@ -189,7 +303,7 @@ def scan(snapshot, rpc, max_blocks=100, max_mempool=20_000):
                     or (height and block.get('previousblockhash') != hashes[-1])):
                 raise CoreError('Chain changed during scan; retry')
             changes = {}
-            local_known = set(known)
+            local_known = set(known) | tracked
             for tx in block['tx']:
                 record = _record(tx, height, blockhash)
                 owned_outputs = {f"{record['txid']}:{n}" for n, o in enumerate(record['outputs']) if o['script'] in scripts}
@@ -220,7 +334,7 @@ def scan(snapshot, rpc, max_blocks=100, max_mempool=20_000):
                 if record['status'] == 'pending':
                     record['status'] = 'dropped-or-unknown'
             # Two passes support arbitrary ordering, including child-before-parent.
-            all_owned = set(known) | set(_owned(pool, scripts))
+            all_owned = set(known) | set(_owned(pool, scripts)) | tracked
             for txid, record in pool.items():
                 if any(o['script'] in scripts for o in record['outputs']) or any(p in all_owned for p in record['inputs']):
                     state['records'][txid] = record

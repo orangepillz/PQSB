@@ -9,7 +9,7 @@ permissions:
 jobs:
   protocol:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,6 +27,17 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright install --with-deps chromium
+      - name: Build pinned public consensus verifier
+        working-directory: pqai-btc-everything/implementation-app/verifier
+        run: cargo build --release --locked
+      - name: Verify actual device results independently
+        working-directory: pqai-btc-everything/implementation-app
+        run: |
+          python tests/coldcard/test_payment.py --consensus-verifier "$PWD/verifier/target/release/qsb_verify"
+          PQSB_CONSENSUS_VERIFIER="$PWD/verifier/target/release/qsb_verify" PYTHONPATH=. python -m unittest discover -s tests/coldcard -p test_payment_web.py -v
       - name: Exercise watch-only browser workflow
         working-directory: pqai-btc-everything/implementation-app
-        run: node tests/coldcard/browser_watch.cjs
+        run: |
+          node tests/coldcard/browser_watch.cjs
+          node tests/coldcard/browser_transport.cjs
+          PQSB_CONSENSUS_VERIFIER="$PWD/verifier/target/release/qsb_verify" node tests/coldcard/browser_payment.cjs

@@ -1,0 +1,17 @@
+{
+  "official_bbqr_repository": "https://github.com/coinkite/BBQr",
+  "official_bbqr_commit": "8dc7ef07d0d520763cc0001a885ca8d29ac8719a",
+  "official_bbqr_package_version": "1.2.0",
+  "npm_bbqr_1_2_0_git_head": "554d70f0221b624b7694226eb00998ddca1063c0",
+  "description": "Runtime encoder uses vendored official commit source. npm bbqr is locked as a reference package, not bundled. All runtime primitive dependency resolutions/integrity values are in package-lock.json.",
+  "sha256": {
+    "transport-primitives.js": "723e102e76ac13997a630b580d175931550c48977a84081594ce5305cf9b6a13",
+    "qr-scanner.min.js": "0564e4cf84b94cac80213b4f779bd215bb0876a91c19df28baf97766f4fd5484",
+    "qr-scanner-worker.min.js": "be64bf05ae25c931a7d45a1957f01fdfcf85e215672bba4cab43404484c851c2",
+    "qr-scanner-worker-code.js": "57933cb02588abd02055a7d1a8e229715f3f8bd4ce0ef010bc3004462c6b655a",
+    "bbqr-source/consts.ts": "a696a4145c769ae49ac0806a4a3cfd5190542da1eabb974edfddc7137f851810",
+    "bbqr-source/split.ts": "c9e24bfcb7e02df27e8ac7a4cdef182459ef203fcb7460ede2c43e21ea68fdf6",
+    "bbqr-source/types.ts": "20cbde3065a6a34eed2898a780544ce7e25f44ed3014cb4bee58f1aee6eea1e9",
+    "bbqr-source/utils.ts": "dc4f6f851c9dd8f403b79cf4c36bb7dd34bc78e1412e44ed91b281bcbdd5a644"
+  }
+}

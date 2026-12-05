@@ -1,5 +1,6 @@
 """Explicit watch-only HTTP capability set for the existing local PQSB app."""
 import json
+import re
 import secrets
 import threading
 import time
@@ -8,7 +9,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from .chain import CoreRPC, scan
+from .chain import CoreRPC, CoreError, scan, payment_input
+from .payment import ConsensusVerifier, parse_transaction
 from .store import Store
 
 MAX_REQUEST = 68 * 1024 * 1024
@@ -24,9 +26,16 @@ def _pairs(pairs):
     return result
 
 
+def binary_hex(value, maximum=512_000):
+    if type(value) is not str or not 0 < len(value) <= maximum*2 or not re.fullmatch(r'(?:[0-9a-fA-F]{2})+', value):
+        raise ValueError('Expected bounded binary data encoded as hexadecimal')
+    return bytes.fromhex(value)
+
+
 class WatchApp:
-    def __init__(self, store, clients, token=None):
+    def __init__(self, store, clients, token=None, verifier=None):
         self.store, self.clients = store, clients
+        self.verifier = verifier
         self.token = token or secrets.token_urlsafe(32)
         self.scan_lock = threading.Lock()
         self.jobs = {}
@@ -39,7 +48,45 @@ class WatchApp:
             detail['observation'].update(provisional=True, complete_history=False, available=0, status='stale')
         with self.scan_lock:
             detail['scan_running'] = self.jobs.get(wallet_id, False)
+        detail['payments'] = self.store.payments(wallet_id)
+        detail['fundings'] = self.store.fundings(wallet_id)
+        detail['verification_configured'] = self.verifier is not None
         return detail
+
+    def selected_request(self, body):
+        if body['flow'] not in ('payment', 'funding'):
+            raise ValueError('Select a payment or funding request')
+        record = getattr(self.store, body['flow'])(body['request_id'])
+        if record['wallet_id'] != body['wallet_id']:
+            raise ValueError('Request does not belong to the selected wallet')
+        return record
+
+    def funding_outpoints(self, request_id):
+        tx = parse_transaction(self.store.funding_result(request_id))
+        return {i['prevout'][:32][::-1].hex()+':'+str(int.from_bytes(i['prevout'][32:],'little'))
+                for i in tx['inputs']}
+
+    def sync_requests(self, wallet_id, observed):
+        # Only a complete fresh observation can revise transaction status. The
+        # immutable signing reservation and authorized bytes are never cleared.
+        if observed.get('status') != 'current':
+            return
+        records = observed['records']
+        for flow, values in (('payment', self.store.payments(wallet_id)), ('funding', self.store.fundings(wallet_id))):
+            for request in values:
+                if not request['verified']:
+                    continue
+                transaction = records.get(request['txid'])
+                status, blockhash = 'authorized', None
+                if transaction and transaction['status'] == 'confirmed':
+                    status, blockhash = 'confirmed', transaction['blockhash']
+                elif transaction and transaction['status'] == 'pending':
+                    status = 'broadcast'
+                else:
+                    points = {request['outpoint']} if flow == 'payment' else self.funding_outpoints(request['request_id'])
+                    if any(points.intersection(t['inputs']) and t['status'] in ('confirmed', 'pending') for t in records.values()):
+                        status = 'conflicted'
+                getattr(self.store, 'mark_'+flow)(request['request_id'], status, request['txid'], blockhash)
 
     def start_scan(self, wallet_id, reset=False):
         snapshot = self.store.snapshot(wallet_id)
@@ -55,8 +102,11 @@ class WatchApp:
                 if reset:
                     self.store.clear_observation(wallet_id)
                 fresh = self.store.snapshot(wallet_id)
+                fresh['tracked_outpoints'] = sorted({point for request in self.store.fundings(wallet_id)
+                    if request['verified'] for point in self.funding_outpoints(request['request_id'])})
                 observed = scan(fresh, self.clients[network], max_blocks=100)
-                self.store.save_observation(wallet_id, fresh['generation'], observed)
+                if self.store.save_observation(wallet_id, fresh['generation'], observed):
+                    self.sync_requests(wallet_id, observed)
             finally:
                 with self.scan_lock:
                     self.jobs[wallet_id] = False
@@ -71,10 +121,18 @@ class WatchApp:
             '/api/watch/allocate': {'wallet_id', 'role', 'request_id'},
             '/api/watch/rename': {'wallet_id', 'label'}, '/api/watch/restore': {'backup'},
             '/api/watch/scan': {'wallet_id', 'reset'},
+            '/api/watch/payment/prepare': {'wallet_id','outpoint','recipient','amount','fee','change','request_id','funding_hex'},
+            '/api/watch/funding/prepare': {'wallet_id','role','index','template_hex','previous_hex','amount','fee','external_change_address','request_id'},
         }
+        request_fields = {'wallet_id','request_id','flow'}
+        for action in ('get','psbt','cancel','preflight','broadcast','reverify'):
+            fields['/api/watch/request/'+action] = request_fields
+        fields['/api/watch/request/result'] = request_fields | {'type','hex'}
+        fields['/api/watch/request/export'] = request_fields | {'type'}
         if path not in fields:
             raise LookupError('Unavailable in watch-only mode')
-        required = fields[path] - ({'reset'} if path == '/api/watch/scan' else set())
+        optional = {'/api/watch/scan': {'reset'}, '/api/watch/payment/prepare': {'funding_hex'}}
+        required = fields[path] - optional.get(path,set())
         if not required <= body.keys() or not body.keys() <= fields[path]:
             raise ValueError('Unexpected or missing public request fields')
         if path == '/api/watch/wallet':
@@ -93,6 +151,67 @@ class WatchApp:
             if type(body.get('reset', False)) is not bool:
                 raise ValueError('reset must be boolean')
             return self.start_scan(body['wallet_id'], body.get('reset', False))
+        if path == '/api/watch/payment/prepare':
+            supplied = binary_hex(body['funding_hex']) if body.get('funding_hex') else None
+            prior = self.store.retry_payment(body['request_id'],wallet_id=body['wallet_id'],outpoint=body['outpoint'],
+                recipient=body['recipient'],amount=body['amount'],fee=body['fee'],change=body['change'],funding_tx=supplied)
+            if prior is not None:
+                return prior
+            snapshot = self.store.snapshot(body['wallet_id'])
+            rpc = self.clients.get(snapshot['network'])
+            if rpc is None:
+                raise ValueError('Configure local Core for this wallet network')
+            coin, raw, vout = payment_input(snapshot, rpc, body['outpoint'], supplied)
+            return self.store.prepare_payment(body['wallet_id'], coin['role'], coin['index'],
+                funding_tx=raw, vout=vout, recipient=body['recipient'], amount=body['amount'], fee=body['fee'],
+                request_id=body['request_id'], change=body['change'], expected_outpoint=body['outpoint'])
+        if path == '/api/watch/funding/prepare':
+            if type(body['previous_hex']) is not list or len(body['previous_hex']) > 256:
+                raise ValueError('Previous transactions must be a bounded list')
+            return self.store.prepare_funding(body['wallet_id'],body['role'],body['index'],
+                template_psbt=binary_hex(body['template_hex']), previous_txs=[binary_hex(v) for v in body['previous_hex']],
+                amount=body['amount'],fee=body['fee'],external_change_address=body['external_change_address'],request_id=body['request_id'])
+        if path.startswith('/api/watch/request/'):
+            record = self.selected_request(body)
+            flow, request_id = body['flow'], body['request_id']
+            action = path.rsplit('/',1)[1]
+            if action == 'get': return record
+            if action == 'psbt':
+                raw = getattr(self.store,flow+'_request')(request_id)
+                return {'type':'P','hex':raw.hex()}
+            if action == 'cancel': return getattr(self.store,'cancel_'+flow)(request_id)
+            if action == 'reverify':
+                if self.verifier is None: raise ValueError('Configure --watch-consensus-verifier first')
+                method = self.store.reverify_saved_result if flow == 'payment' else self.store.reverify_saved_funding
+                return method(request_id,self.verifier)
+            if action == 'result':
+                if self.verifier is None:
+                    raise ValueError('Configure --watch-consensus-verifier before accepting signed results')
+                method = self.store.accept_result if flow == 'payment' else self.store.accept_funding_result
+                return method(request_id,binary_hex(body['hex']),body['type'],self.verifier)
+            if action == 'export':
+                if body['type'] not in ('P','T'): raise ValueError('Result must be PSBT P or transaction T')
+                return {'type':body['type'],'hex':getattr(self.store,flow+'_result')(request_id,body['type']).hex()}
+            raw = getattr(self.store,flow+'_result')(request_id)
+            wallet = self.store.wallet(body['wallet_id'])
+            rpc = self.clients.get(wallet['network'])
+            if rpc is None: raise ValueError('Configure local Core for this network')
+            if action == 'preflight':
+                checked = rpc.preflight(raw)
+                if checked['txid'] != record['txid']:
+                    raise CoreError('Core policy result does not match the selected transaction')
+                return checked
+            # Legacy requires an explicit miner workflow. Do not silently send
+            # its nonstandard funding or spend through ordinary relay.
+            if wallet['construction'] != 'segwit-pins' or flow != 'payment':
+                raise ValueError('Legacy requires separate nonstandard miner submission; export the verified transaction')
+            checked = rpc.preflight(raw)
+            if not checked['allowed'] or checked['txid'] != record['txid']:
+                raise ValueError('Core did not accept this transaction: '+checked['reason'])
+            txid = rpc.broadcast(raw)
+            if txid != record['txid']:
+                raise CoreError('Core returned a different transaction identifier')
+            return self.store.mark_payment(request_id,'broadcast',txid)
         raise LookupError('Unavailable in watch-only mode')
 
 
@@ -108,7 +227,7 @@ def handler_for(app):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             self.send_header('Content-Length', str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -126,7 +245,9 @@ def handler_for(app):
                 if not self.authorized(True):
                     return self.send(403, {'error': 'Use the private URL printed by the app'})
                 return self.send(200, (ASSETS / 'watch.html').read_bytes(), 'text/html; charset=utf-8')
-            if path in ('/watch.js', '/watch.css'):
+            if path in ('/watch.js', '/watch.css', '/transport.js', '/transport.css',
+                        '/vendor/transport-primitives.js', '/vendor/qr-scanner.min.js',
+                        '/vendor/qr-scanner-worker.min.js', '/vendor/qr-scanner-worker-code.js'):
                 # Static assets contain no credentials or wallet records.
                 port = self.server.server_address[1]
                 if self.headers.get('Host') not in (f'127.0.0.1:{port}', f'localhost:{port}'):
@@ -157,6 +278,8 @@ def handler_for(app):
                 self.send(404, {'error': 'Wallet or action unavailable in watch-only mode'})
             except ValueError as exc:
                 self.send(400, {'error': str(exc)[:240]})
+            except CoreError as exc:
+                self.send(409, {'error': str(exc)[:240]})
             except (TypeError, UnicodeError, RecursionError):
                 self.send(400, {'error': 'Invalid public request; check the file, wallet, and required fields'})
             except Exception:
@@ -174,9 +297,9 @@ def self_summaries(app):
     return result
 
 
-def serve(db, clients, port=0, no_browser=False):
+def serve(db, clients, port=0, no_browser=False, *, verifier_path=None):
     Path(db).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    app = WatchApp(Store(db), clients)
+    app = WatchApp(Store(db), clients, verifier=ConsensusVerifier(verifier_path) if verifier_path else None)
     server = ThreadingHTTPServer(('127.0.0.1', port), handler_for(app))
     url = f'http://127.0.0.1:{server.server_address[1]}/?t={app.token}'
     print(f'PQSB COLDCARD Q watch-only: {url}\nKeep this local access URL private. Ctrl-C stops the app.', flush=True)

@@ -1,4 +1,4 @@
-# C1 public watch-wallet storage
+# Public watch-wallet storage and request lifecycle
 
 `qsb2.coldcard.store.Store(path)` persists public C0 batches, labels, allocation records and scanner observations in a local SQLite database. It does not load private keys, generate secrets, invoke Core wallet RPCs or authorize PQSB signing. New account imports require the app's explicit user verification on Q; this storage API cannot authenticate account provenance or Q history.
 
@@ -25,7 +25,7 @@ No commit guarantees survival of physical storage faults or malicious database r
 
 ## Public backup envelope and conservative restoration
 
-The envelope has exactly `format="coldcard-pqsb-watch-backup"`, integer `version=1`, and `wallets`. Each wallet record has exactly `wallet_id`, `label`, `batches` (ordinary C0 objects), `floors` (receive/change decimal strings), `retired` (role/index records) and `allocations` (request_id/role/index records). It contains no RPC credentials, tokens, chain observations, arbitrary extension metadata or secret fields. Backup takes a consistent read transaction; the file-writing caller is responsible for a private temporary file, flush/fsync and atomic rename as appropriate for its platform. Restore rejects duplicate JSON keys, unknown fields, oversized input above 32 MiB, inconsistent public data, invalid coordinates and conflicting allocation requests. Public backups are not authenticated and cannot prove freshness.
+The envelope has exactly `format="coldcard-pqsb-watch-backup"`, integer `version=2`, and `wallets` (version 1 remains accepted). Each wallet record has exactly `wallet_id`, `label`, `batches` (ordinary C0 objects), `floors` (receive/change decimal strings), `retired` (role/index records) and `allocations` (request_id/role/index records), plus version-2 `payments` and `fundings` arrays. Each request contains its immutable intent, checked summary, original PSBT, state and optional finalized public PSBT/transaction. It contains no RPC credentials, tokens, chain observations, arbitrary extension metadata or secret fields. Backup takes a consistent read transaction; the file-writing caller is responsible for a private temporary file, flush/fsync and atomic rename as appropriate for its platform. Restore rejects duplicate JSON keys, unknown fields, oversized input above 32 MiB, inconsistent public data, invalid coordinates and conflicting allocation requests. Public backups are not authenticated and cannot prove freshness.
 
 Every account coordinate touched by restore is permanently allocation-disabled in this database, including other wallet identities sharing that coordinate. Previously available vaults become quarantined; existing issued vaults stay issued. A fresh restore quarantines all imported vaults, including records previously marked issued. Prior recorded request IDs remain usable solely to redisplay their exact old allocation response. Imported unseen batches, another profile, another network or another wallet tag cannot bypass the account block. A genuinely new account verified on Q is required for new allocation. There is deliberately no “unlock restored account” API.
 
@@ -36,3 +36,26 @@ Merge preserves live labels, issued records and the maximum of live/backup floor
 Scanner workers read `snapshot`, record its generation, reconstruct coverage for that immutable set, then call `save_observation`. New vault imports and explicit observation clearing reject stale saves by generation comparison. Allocation/label changes do not change the watched script set. The scanner is responsible for genesis verification, reorgs, pruning, coverage completeness and no-credential public views; the store treats observations as internal derived cache.
 
 Tests cover import conflicts and rollback, global collisions, overlapping batches, uint64 ordering/exhaustion, multi-threaded unique allocation and matching retries, preserved responses after process exit, interruption during an uncommitted allocation, commit failure/disk-full simulation, sanitized busy errors, strict backup parsing, fresh and stale restore quarantine, same-account bypass rejection, retained high-water marks and observation generation rejection. They use public fixtures or synthetic commitments that must never be funded.
+
+## Payment and external funding requests
+
+`prepare_payment` atomically retires the selected input vault, allocates optional
+fresh change, and stores the exact PSBT and intent. Uniqueness is per vault,
+not merely per outpoint. The same request ID returns the exact original only
+when its full intent matches; it can be retried without Core access. Failed
+preparation rolls back all reservations. Cancellation never frees input/change.
+`prepare_funding` similarly reserves a Legacy target and an ordinary external
+signer's PSBT. No signing keys or secret-bearing solver jobs enter these APIs.
+
+Result acceptance compares P/T bytes with the selected original, bounds nonce
+changes for PQSB payments, and invokes an explicitly configured public consensus
+verifier. Failed or missing verification does not persist a result. Verified
+results are immutable and exact retries are idempotent. Later broadcast,
+confirmation, conflict or reorg state changes never clear the result or its
+reservation. Browser camera state is transient and cannot release authority.
+
+Backup restoration checks each original, intent, summary and saved final bytes;
+it clears imported verification/chain claims. Saved results require fresh
+reconciliation and consensus verification through `reverify_saved_result` or
+`reverify_saved_funding` before export. A live verified result is not overwritten
+by stale imported data. Whole-account allocation quarantine remains in force.

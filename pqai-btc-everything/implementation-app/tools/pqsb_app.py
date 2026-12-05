@@ -1955,6 +1955,7 @@ def main():
     ap.add_argument('--segwit-level', default='64', choices=LEVELS['segwit'], help='the self-test\'s SegWit PQSB level')
     ap.add_argument('--watch-only', action='store_true', help='public-only COLDCARD Q companion mode')
     ap.add_argument('--watch-db', default=os.path.expanduser('~/.local/share/pqsb/watch-only.sqlite3'))
+    ap.add_argument('--watch-consensus-verifier', help='absolute path to the public-transaction qsb_verify executable')
     for network in ('main', 'regtest'):
         ap.add_argument('--core-' + network + '-url')
         ap.add_argument('--core-' + network + '-cookie')
@@ -1967,7 +1968,7 @@ def main():
         from qsb2.rpc import cookie_path
         clients = {network: CoreRPC(network, getattr(a, 'core_' + network + '_cookie') or cookie_path(chain=network),
                                     getattr(a, 'core_' + network + '_url')) for network in ('main', 'regtest')}
-        return serve(a.watch_db, clients, a.port, a.no_browser)
+        return serve(a.watch_db, clients, a.port, a.no_browser, verifier_path=a.watch_consensus_verifier)
     if a.self_test: sys.exit(self_test(a.legacy_level, a.segwit_level))
     STATE['bitcoin_bin'] = STATE['bitcoin_bin'] or str(saved().get('bitcoin_bin') or '')   # BITCOIN_BIN, or last run's folder
     open_latest()
