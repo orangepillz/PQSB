@@ -19,6 +19,16 @@ GENESIS = {
 READ_METHODS = frozenset(('getblockchaininfo', 'getblockhash', 'getblock', 'getrawmempool', 'getrawtransaction', 'gettxout'))
 
 
+def effective_view(observation, now=None):
+    """Apply the shared freshness policy without mutating the scanner cache."""
+    if not observation or not observation.get('view'):
+        return None
+    view = dict(observation['view'])
+    if (time.time() if now is None else now) - view.get('checked_at', 0) > 120:
+        view.update(provisional=True, complete_history=False, available=0, status='stale')
+    return view
+
+
 class CoreError(RuntimeError):
     pass
 

@@ -69,6 +69,18 @@ class WatchHTTPTests(unittest.TestCase):
     def imported(self):
         return self.ok('/api/watch/import', {'batch': json.dumps(self.fixture), 'label': 'Public fixture'})
 
+    def test_discovery_routes_are_bounded_public_and_quarantined(self):
+        request=dict(network='regtest',account_start='0',account_count=1,start='0',count=4)
+        plan=self.ok('/api/watch/discovery/plan',request)
+        self.assertEqual(len(plan['requests']),26)
+        self.assertEqual(self.request('/api/watch/discovery/plan',raw=b' '*4097)[0],400)
+        self.assertEqual(self.request('/api/watch/discovery/import',raw=b'{}',
+            headers={'Content-Length':str(4*1024*1024+1)})[0],400)
+        batch=next(b for b in json.loads((HERE/'public-v2-vectors.json').read_text()) if b['network']=='regtest')
+        detail=self.ok('/api/watch/discovery/import',dict(batch=json.dumps(batch),label='Recovery'))
+        self.assertTrue(detail['discovery_only']);self.assertTrue(detail['allocation_disabled'])
+        self.assertEqual(self.request('/api/watch/allocate',dict(wallet_id=detail['wallet_id'],role='receive',request_id='blocked'))[0],400)
+
     def test_import_list_detail_allocate_rename_backup_restore(self):
         wallet = self.imported()
         wid = wallet['wallet_id']

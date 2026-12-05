@@ -3,7 +3,6 @@ import json
 import re
 import secrets
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -39,13 +38,11 @@ class WatchApp:
         self.token = token or secrets.token_urlsafe(32)
         self.scan_lock = threading.Lock()
         self.jobs = {}
+        self.bulk_jobs = {}
 
     def detail(self, wallet_id):
         detail = self.store.wallet(wallet_id)
-        observation = detail.get('observation')
-        detail['observation'] = observation.get('view') if observation else None
-        if detail['observation'] and time.time() - detail['observation'].get('checked_at', 0) > 120:
-            detail['observation'].update(provisional=True, complete_history=False, available=0, status='stale')
+        detail['observation'] = detail.pop('observation_view')
         with self.scan_lock:
             detail['scan_running'] = self.jobs.get(wallet_id, False)
         detail['payments'] = self.store.payments(wallet_id)
@@ -113,11 +110,95 @@ class WatchApp:
         threading.Thread(target=work, daemon=True).start()
         return {'running': True}
 
+    def bulk_status(self, network):
+        if network not in ('main','regtest'): raise ValueError('Unsupported network')
+        with self.scan_lock:
+            job = self.bulk_jobs.get(network)
+            return dict(job['view']) if job else dict(network=network,running=False,status='idle')
+
+    def cancel_bulk(self, network):
+        if network not in ('main','regtest'): raise ValueError('Unsupported network')
+        with self.scan_lock:
+            job = self.bulk_jobs.get(network)
+            if job and job['view']['running']:
+                job['cancel'].set();job['view']['status']='canceling'
+        return self.bulk_status(network)
+
+    def start_bulk(self, network):
+        from .bulk_scan import scan_batch, MAX_WALLETS, MAX_VAULTS
+        if network not in ('main','regtest') or network not in self.clients:
+            raise ValueError('No local Core backend configured for this network')
+        selected = [w for w in self.store.wallet_index() if w['network']==network
+                    and w['derivation_version']==2 and w['allocation_disabled']]
+        if not 1 <= len(selected) <= MAX_WALLETS or sum(w['vault_count'] for w in selected)>MAX_VAULTS:
+            raise ValueError('Import 1..104 recovery wallets with at most 3328 vaults for one network')
+        ids = [w['wallet_id'] for w in selected]
+        with self.scan_lock:
+            prior = self.bulk_jobs.get(network)
+            if prior and prior['view']['running']: return dict(prior['view'])
+            if any(self.jobs.get(w) for w in ids):
+                raise ValueError('A selected wallet scan is already running; wait before starting recovery scan')
+            job = dict(cancel=threading.Event(),view=dict(network=network,running=True,status='scanning',
+                rounds=0,total_wallets=len(ids),completed_wallets=0,body_fetches=0,body_cache_hits=0))
+            self.bulk_jobs[network]=job
+            for wid in ids:self.jobs[wid]=True
+        def update(**values):
+            with self.scan_lock:job['view'].update(values)
+        def progress(event):
+            update(completed_wallets=event['completed_wallets'],wallet_id=event['wallet_id'],
+                   scanned_height=event['scanned_height'],tip_height=event['tip_height'])
+        def tracked(snapshot):
+            return sorted({point for r in self.store.fundings(snapshot['wallet_id']) if r['verified']
+                           for point in self.funding_outpoints(r['request_id'])})
+        def work():
+            previous=None
+            try:
+                while not job['cancel'].is_set():
+                    update(completed_wallets=0)
+                    result=scan_batch(self.store,ids,self.clients[network],cancel=job['cancel'].is_set,
+                                      progress=progress,tracked_outpoints=tracked)
+                    update(rounds=job['view']['rounds']+1,
+                           body_fetches=job['view']['body_fetches']+result['body_fetches'],
+                           body_cache_hits=job['view']['body_cache_hits']+result['body_cache_hits'])
+                    for wid,item in result['wallets'].items():
+                        if item['saved'] and (self.store.payments(wid) or self.store.fundings(wid)):
+                            self.sync_requests(wid,self.store.snapshot(wid)['observation'])
+                    if result['canceled'] or job['cancel'].is_set():update(status='canceled');break
+                    if result['changed_generations']:update(status='changed',message='Imported coverage changed; resume to scan the new range');break
+                    if result['complete']:update(status='complete');break
+                    if any(v['status'] in ('unavailable','node-syncing') for v in result['wallets'].values()):
+                        update(status='unavailable',message='Core history, synchronization or scan budget unavailable; inspect wallet status and retry');break
+                    fingerprint=(result['round_start'],tuple((w,v['scanned_height']) for w,v in result['wallets'].items()))
+                    if fingerprint==previous:
+                        update(status='paused',message='No further common progress; retry after checking Core');break
+                    previous=fingerprint
+                else:update(status='canceled')
+            except Exception:
+                update(status='unavailable',message='Recovery scan stopped; saved coverage remains available for retry')
+            finally:
+                with self.scan_lock:
+                    job['view']['running']=False
+                    for wid in ids:self.jobs[wid]=False
+        worker=threading.Thread(target=work,daemon=True)
+        try:worker.start()
+        except BaseException:
+            with self.scan_lock:
+                job['view'].update(running=False,status='unavailable')
+                for wid in ids:self.jobs[wid]=False
+            raise
+        return self.bulk_status(network)
+
     def route(self, path, body):
         if type(body) is not dict:
             raise ValueError('JSON object required')
         fields = {
+            '/api/watch/discovery/scan': {'network'},
+            '/api/watch/discovery/scan/status': {'network'},
+            '/api/watch/discovery/scan/cancel': {'network'},
+            '/api/watch/discovery/plan': {'network','account_start','account_count','start','count'},
+            '/api/watch/discovery/request': {'request'},
             '/api/watch/wallet': {'wallet_id'}, '/api/watch/import': {'batch', 'label'},
+            '/api/watch/discovery/import': {'batch','label'},
             '/api/watch/allocate': {'wallet_id', 'role', 'request_id'},
             '/api/watch/rename': {'wallet_id', 'label'}, '/api/watch/restore': {'backup'},
             '/api/watch/scan': {'wallet_id', 'reset'},
@@ -135,8 +216,23 @@ class WatchApp:
         required = fields[path] - optional.get(path,set())
         if not required <= body.keys() or not body.keys() <= fields[path]:
             raise ValueError('Unexpected or missing public request fields')
+        if path == '/api/watch/discovery/scan': return self.start_bulk(body['network'])
+        if path == '/api/watch/discovery/scan/status': return self.bulk_status(body['network'])
+        if path == '/api/watch/discovery/scan/cancel': return self.cancel_bulk(body['network'])
+        if path == '/api/watch/discovery/plan':
+            from .discovery import plan
+            return {'requests':plan(**body),'authority':'Discovery only; no signing authority'}
+        if path == '/api/watch/discovery/request':
+            from .discovery import encode_request
+            return {'type':'J','hex':encode_request(body['request']).hex()}
         if path == '/api/watch/wallet':
             return self.detail(body['wallet_id'])
+        if path == '/api/watch/discovery/import':
+            from .public import parse_public, encode_public
+            batch=parse_public(body['batch'])
+            if batch['derivation_version']!=2: raise ValueError('Discovery import requires v2; v1 needs original public metadata')
+            result=self.store.import_batch(encode_public(batch),body['label'],recovery=True)
+            return self.detail(result['wallet_id'])
         if path == '/api/watch/import':
             result = self.store.import_batch(body['batch'], body['label'])
             return self.detail(result['wallet_id'])
@@ -268,7 +364,9 @@ def handler_for(app):
                 return self.send(403, {'error': 'token or host'})
             try:
                 length = int(self.headers.get('Content-Length', '-1'))
-                if not 0 <= length <= MAX_REQUEST or self.headers.get('Transfer-Encoding'):
+                path = urlsplit(self.path).path
+                limit = (4 * 1024 * 1024 if path == '/api/watch/discovery/import' else 4096) if path.startswith('/api/watch/discovery/') else MAX_REQUEST
+                if not 0 <= length <= limit or self.headers.get('Transfer-Encoding'):
                     raise ValueError('request exceeds limit or has unsupported framing')
                 body = json.loads(self.rfile.read(length), object_pairs_hook=_pairs,
                                   parse_constant=lambda _: (_ for _ in ()).throw(ValueError('invalid JSON constant')))
@@ -290,7 +388,7 @@ def handler_for(app):
 
 def self_summaries(app):
     result = []
-    for item in app.store.wallets():
+    for item in app.store.wallet_index():
         detail = app.detail(item['wallet_id'])
         detail.pop('vaults', None)
         result.append(detail)

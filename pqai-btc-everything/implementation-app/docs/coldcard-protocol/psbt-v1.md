@@ -1,5 +1,7 @@
 # PQSB request protocol 1: PSBTv0 and BBQr
 
+Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+
 Status: normative wire contract for coordinated implementation. The C0 codec
 implements bounded PSBT parsing and lossless maps, **not payment authorization**.
 The later companion and firmware PRs must implement the semantic rules below
