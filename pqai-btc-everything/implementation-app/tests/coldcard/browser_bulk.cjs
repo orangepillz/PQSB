@@ -16,6 +16,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.includes('canceled'));
   await page.locator('#discovery-scan').click();
   await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.includes('complete'),{},{timeout:30000});
+  await page.waitForFunction(()=>document.getElementById('chain-status').textContent.includes('scanned 24 / 24'));
+  assert.equal(await page.locator('#confirmed').textContent(),'0.00000000 BTC');
+  assert((await page.locator('#discovery-coverage').textContent()).includes('"complete_history": true'));
   const state=await page.evaluate(()=>api('/api/watch/discovery/scan/status',{network:'regtest'}));
   assert.equal(state.total_wallets,2);assert(state.rounds>=3);assert.equal(state.running,false);
   const wallets=await page.evaluate(()=>api('/api/watch/wallets'));
