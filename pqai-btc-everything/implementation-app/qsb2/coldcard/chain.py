@@ -80,7 +80,7 @@ class CoreRPC:
         require_current(self, self.network)
         return _hash(self._request('sendrawtransaction', (raw.hex(),)))
 
-    def _request(self, method, params):
+    def _request(self, method, params, reconnect=True):
         connection = getattr(self._connections, 'connection', None)
         if connection is None:
             connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
@@ -106,6 +106,12 @@ class CoreRPC:
             return value['result']
         except (OSError, ValueError, http.client.HTTPException) as exc:
             self.close()
+            # Core can close an idle keep-alive socket during a long Q signing
+            # session. Retry transport failures once only for idempotent reads.
+            # Never repeat sendrawtransaction after an ambiguous write result.
+            if (reconnect and method in READ_METHODS | {'testmempoolaccept'}
+                    and isinstance(exc, (OSError, http.client.HTTPException))):
+                return self._request(method, params, reconnect=False)
             raise CoreError('Local Core connection or response unavailable') from None
         except BaseException:
             self.close()

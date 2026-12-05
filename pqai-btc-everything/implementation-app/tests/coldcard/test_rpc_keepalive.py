@@ -55,12 +55,16 @@ class Tests(unittest.TestCase):
         self.assertFalse(any(t.is_alive() for t in threads));self.assertEqual(errors,[])
         self.assertEqual(len(Connection.created),2)
         self.assertEqual(sorted(len(c.requests) for c in Connection.created),[2,2])
-    def test_restart_failure_drops_then_next_explicit_call_reconnects(self):
+    def test_idle_read_connection_reconnects_once(self):
         self.rpc.call('getblockchaininfo');Connection.fail_method='getblockchaininfo'
-        with self.assertRaises(CoreError):self.rpc.call('getblockchaininfo')
-        self.assertEqual(len(Connection.created),1);self.assertTrue(Connection.created[0].closed)
         self.rpc.call('getblockchaininfo')
+        self.assertTrue(Connection.created[0].closed)
         self.assertEqual(len(Connection.created),2)
+    def test_read_reconnection_is_bounded(self):
+        with patch.object(Connection,'request',side_effect=http.client.RemoteDisconnected('test offline')) as request:
+            with self.assertRaises(CoreError):self.rpc.call('getblockchaininfo')
+        self.assertEqual(request.call_count,2)
+        self.assertTrue(all(c.closed for c in Connection.created))
     def test_broadcast_transport_failure_never_retries_submission(self):
         Connection.fail_method='sendrawtransaction'
         with self.assertRaises(CoreError):self.rpc.broadcast(bytes(10))

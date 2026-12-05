@@ -118,10 +118,29 @@ original public account metadata; the v2 sweep cannot enumerate v1 namespaces.
 
 ## Costs and tests
 
+A measured isolated Core 32.1 regtest run imported 104 wallets / 3,328 public
+vaults in 79.289 seconds, scanned 102 blocks in 13.342 seconds across 13 bounded
+rounds, and fetched exactly 102 block bodies with 10,506 cache hits. Reopening the
+SQLite database resumed in 0.783 seconds with no new body fetches; a funding-block
+reorg also passed. These small-chain measurements do not establish mainnet costs.
+Reproduce using a full Q public regtest sweep (no secret inputs):
+
+```sh
+python tests/coldcard/regtest_discovery.py \
+  --bitcoin-bin /absolute/path/bitcoin/bin \
+  --public-ndjson /absolute/path/pqsb-sweep.ndjson \
+  --evidence /absolute/path/discovery-regtest-evidence.json
+```
+
+The benchmark creates and stops its own isolated regtest node and never spends.
+Its coinbase fixtures deliberately fund a public vault repeatedly for observation
+testing; that is not the supported ordinary one-time funding workflow.
+
 Core RPC connections are reused within each worker thread, with refreshed cookie
-authentication on every request. Errors close that thread's connection; a later
-explicit call may reconnect, but transaction submission is never automatically
-retried. This avoids exhausting host TCP source ports during broad scans. Aggregate
+authentication on every request. Errors close that thread's connection. An
+idempotent read retries a transport failure once to recover a socket closed during
+a long signing session; transaction submission is never automatically retried.
+This avoids exhausting host TCP source ports during broad scans. Aggregate
 completion becomes refresh-required when its covered wallet generations change,
 another recovery wallet is imported, or its oldest observation exceeds 120 seconds.
 The selected wallet's balances and coverage refresh as the bulk job progresses.
