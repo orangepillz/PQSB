@@ -11,7 +11,7 @@
 - `backup()` returns a strict public JSON envelope as UTF-8 bytes. `restore(raw)` merges it transactionally and returns `{wallets: count, allocation_disabled: [wallet_id, ...]}` for the explicitly restored wallets. Other wallets sharing their account coordinates are also disabled.
 - `save_observation(wallet_id, generation, observation)` stores an internal scanner dictionary only if the supplied generation is current, returning a boolean. `clear_observation(wallet_id)` removes it and increments generation to invalidate in-flight scans.
 
-A detail/snapshot contains immutable `version`, `derivation_version`, `network`, `construction`, `profile`, `account`, `wallet_tag`, `wallet_id`, plus `label`, `generation`, `allocation_disabled`, `vaults` and `observation`. Each vault has all C0 fields plus `state` (`available`, `issued`, or `quarantined`) and locally reconstructed `script`, `script_pubkey`, `address`. Legacy address is null. Observations are internal and can include a large whole-chain checkpoint history; the HTTP layer must return only its public view rather than the internal cache. They are never included in backups.
+A detail/snapshot contains immutable `version`, `derivation_version`, `network`, `construction`, `profile`, `account`, `wallet_tag`, `wallet_id`, plus `label`, `generation`, `allocation_disabled`, `vaults` and `observation`. Each vault has all C0 fields plus `state` (`available`, `issued`, `reserved`, or `quarantined`) and locally reconstructed `script`, `script_pubkey`, `address`. Legacy address is null. Observations are internal and can include a large whole-chain checkpoint history; the HTTP layer must return only its public view rather than the internal cache. They are never included in backups.
 
 ## Transactions and import consistency
 
@@ -59,3 +59,11 @@ it clears imported verification/chain claims. Saved results require fresh
 reconciliation and consensus verification through `reverify_saved_result` or
 `reverify_saved_funding` before export. A live verified result is not overwritten
 by stale imported data. Whole-account allocation quarantine remains in force.
+
+Positive chain evidence also permanently retires a coordinate: observation saves
+mark owned outputs reserved, including pending or later orphaned deposits. Cache
+clearing, imports and reorganizations cannot make those targets fresh again.
+Database migration 3 applies this retirement to existing cached observations.
+Legacy funding selects only an available target; use that form before generic
+Receive allocation. This conservative host rule prevents another deposit to a
+known one-time vault and does not grant or revoke device signing authority.

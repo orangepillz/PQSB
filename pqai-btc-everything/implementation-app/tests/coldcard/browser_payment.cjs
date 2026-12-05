@@ -13,6 +13,7 @@ const assert=require('node:assert/strict');
  const seg=cases.find(c=>c.batch.construction==='segwit-pins'),legacy=cases.find(c=>c.batch.construction==='legacy');
  const publicCases=JSON.parse(await fs.readFile(path.join(__dirname,'public-v1-vectors.json'),'utf8'));
  const importBatch=publicCases.find(c=>c.network==='main'&&c.construction==='segwit-pins'&&c.profile===64);
+ const freshLegacy=publicCases.find(c=>c.network==='regtest'&&c.construction==='legacy'&&c.profile===100);
  let server,browser,info;const logs=[],errors=[];
  async function startServer(dbName='watch.sqlite'){
   server=spawn(process.env.PQSB_PYTHON||'python3',['-u',path.join(__dirname,'browser_payment_server.py'),'--db',path.join(temp,dbName),'--verifier',path.resolve(verifier)],{cwd:root});
@@ -78,8 +79,15 @@ const assert=require('node:assert/strict');
   });
   assert.equal(decoded,seg.original);
   await download(page,'request-download',seg.original);
-  // File I/O must not turn later wallet/form edits into the original funding intent.
+  // An observed deposit permanently removes the existing Legacy funding target.
   await select(page,info.labels.legacy);
+  assert.equal(await page.locator('#funding-vault option').count(),0);
+  assert(await page.locator('#prepare-funding').isDisabled());
+  // File I/O must not turn later wallet/form edits into the original funding intent.
+  // Use a distinct imported unused target; never try to fund the observed vault again.
+  await select(page,info.labels['fresh-legacy']);
+  assert.equal(await page.locator('#funding-vault option').count(),1);
+  assert(await page.locator('#prepare-funding').isEnabled());
   await page.locator('#funding-amount').fill('100000');await page.locator('#funding-fee').fill('1000');await page.locator('#funding-change').fill(info.recipient);
   await page.locator('#funding-template').setInputFiles({name:'delayed-template.psbt',mimeType:'application/octet-stream',buffer:Buffer.from('70736274ff','hex')});
   await page.evaluate(()=>{
@@ -94,7 +102,7 @@ const assert=require('node:assert/strict');
   await page.locator('#funding-amount').fill('1');await page.locator('#funding-fee').fill('2');await page.locator('#funding-change').fill('edited-after-click');
   await page.locator('#funding-template').setInputFiles({name:'replacement.psbt',mimeType:'application/octet-stream',buffer:Buffer.from('00','hex')});
   await select(page,info.labels['segwit-pins']);await page.evaluate(()=>window.releaseFundingRead());
-  const intent=(await captured).postDataJSON();assert.equal(intent.wallet_id,legacy.batch.wallet_id);assert.equal(intent.amount,100000);assert.equal(intent.fee,1000);assert.equal(intent.external_change_address,info.recipient);assert.equal(intent.template_hex,'70736274ff');
+  const intent=(await captured).postDataJSON();assert.equal(intent.wallet_id,freshLegacy.wallet_id);assert.equal(intent.amount,100000);assert.equal(intent.fee,1000);assert.equal(intent.external_change_address,info.recipient);assert.equal(intent.template_hex,'70736274ff');
   await page.waitForFunction(()=>document.getElementById('prepare-funding').dataset.busy!=='1');
   await page.unroute('**/api/watch/funding/prepare');await page.evaluate(()=>File.prototype.arrayBuffer=window.originalArrayBuffer);
   await browser.close();browser=null;
@@ -142,6 +150,6 @@ const assert=require('node:assert/strict');
    await download(page,'result-tx',caseValue.raw);assert(await page.locator('#prepare-payment').isDisabled());
   }
   assert.deepEqual(errors,[]);assert(!logs.some(x=>x.includes('Traceback')));
-  console.log('PASS integrated real UI: unsigned QR pixels, public J camera import, signed P camera verification, switch/cancel cleanup, Legacy P/T file fallback, backend/browser restart persistence, delayed-file intent snapshot, restored-result reverify UI; real consensus, synthetic Core only');
+  console.log('PASS integrated real UI: unsigned QR pixels, public J camera import, signed P camera verification, switch/cancel cleanup, Legacy P/T file fallback, backend/browser restart persistence, unused-target delayed-file intent snapshot, funded Legacy target exclusion, restored-result reverify UI; real consensus, synthetic Core only');
  }finally{if(browser)await browser.close();await stopServer();await fs.rm(temp,{recursive:true,force:true});}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -96,7 +96,7 @@ def run(bitcoin_bin):
                     assert 'no available vaults' in str(exc)
                 else:
                     raise AssertionError('funding reorg recycled an issued address')
-                assert store.wallet(wid)['vaults'][0]['state'] == 'issued'
+                assert store.wallet(wid)['vaults'][0]['state'] == 'reserved'  # positive funding evidence survives reorg
                 # Stop our own node: pending remains a provisional observation.
                 cli('stop')
                 process.wait(timeout=30)

@@ -220,6 +220,34 @@ class PaymentTests(unittest.TestCase):
         with self.assertRaises(ValueError):restored.prepare_payment(self.wid,'receive','0',funding_tx=bytes.fromhex(self.case['funding']),vout=0,
             recipient=self.recipient,amount=89000,fee=1000,request_id='fresh')
 
+    def test_funding_target_never_reissued_after_observation_or_allocation(self):
+        batch=CASES[1]['batch'];wid=batch['wallet_id']
+        self.store.import_batch(public.encode_public(batch))
+        prev=fake_funding(b'\0\x14'+b'\x44'*20,200000)
+        tx=dict(version=2,locktime=0,inputs=[dict(prevout=P.dsha(prev)+bytes(4),script_sig=b'',witness=[],sequence=0xffffffff)],outputs=[(199000,b'\0\x14'+b'\x55'*20)])
+        template=PSBT({b'\0':P.serialize_tx(tx)},[{b'\0':prev}],[{}]).serialize()
+        kwargs=dict(template_psbt=template,previous_txs=[],amount=100000,fee=1000,external_change_address=self.recipient,request_id='second-funding')
+        script=public.reconstruct_public(batch)[0]['script_pubkey']
+        observation=dict(records={'11'*32:dict(outputs=[dict(value=100000,script=script)],status='confirmed')})
+        snap=self.store.snapshot(wid)
+        self.assertTrue(self.store.save_observation(wid,snap['generation'],observation))
+        with self.assertRaises(ValueError):self.store.prepare_funding(wid,'receive','0',**kwargs)
+        self.store.clear_observation(wid)
+        with self.assertRaises(ValueError):self.store.prepare_funding(wid,'receive','0',**kwargs)
+        with self.assertRaises(ValueError):self.store.allocate(wid,'receive','reissue-observed')
+        # Ordinary receive allocation also excludes a target from fresh funding.
+        other=Store(Path(self.tmp.name)/'allocated.sqlite');other.import_batch(public.encode_public(batch))
+        other.allocate(wid,'receive','first-receive')
+        with self.assertRaises(ValueError):other.prepare_funding(wid,'receive','0',**kwargs)
+        # Upgrade old cached observations before a rescan can erase their evidence.
+        old=Store(Path(self.tmp.name)/'upgrade.sqlite');old.import_batch(public.encode_public(batch))
+        with old._db(write=True) as db:
+            db.execute('INSERT INTO observations VALUES(?,?,?)',(wid,old.wallet(wid)['generation'],json.dumps(observation)))
+            db.execute('PRAGMA user_version=1')
+        upgraded=Store(Path(self.tmp.name)/'upgrade.sqlite');upgraded.clear_observation(wid)
+        with self.assertRaises(ValueError):upgraded.prepare_funding(wid,'receive','0',**kwargs)
+        self.assertFalse(any(v['state']=='available' and v['role']=='receive' for v in upgraded.wallet(wid)['vaults']))
+
     def test_legacy_external_funding_persistence_and_presigned_rejection(self):
         batch=CASES[1]['batch']; self.store.import_batch(public.encode_public(batch))
         prev=fake_funding(b'\0\x14'+b'\x44'*20,200000)
