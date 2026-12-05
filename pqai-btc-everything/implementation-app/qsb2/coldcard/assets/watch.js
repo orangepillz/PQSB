@@ -114,7 +114,7 @@ function renderPayments(wallet) {
   $('legacy-funding').hidden=wallet.construction!=='legacy';
   const priorVault=$('funding-vault').value; $('funding-vault').replaceChildren();
   const funded=new Set((wallet.fundings || []).map(r=>`${r.role}:${r.index}`));
-  for(const v of wallet.vaults.filter(v=>v.role==='receive' && !['quarantined','reserved'].includes(v.state) && !funded.has(`${v.role}:${v.index}`))) {
+  for(const v of wallet.vaults.filter(v=>v.role==='receive' && v.state==='available' && !funded.has(`${v.role}:${v.index}`))) {
     const o=document.createElement('option');o.value=`${v.role}:${v.index}`;o.textContent=`Receive vault ${v.index} · ${v.state}`;$('funding-vault').append(o);
   }
   if([...$('funding-vault').options].some(o=>o.value===priorVault)) $('funding-vault').value=priorVault;

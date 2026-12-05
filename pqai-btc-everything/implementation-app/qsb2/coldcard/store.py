@@ -89,12 +89,15 @@ class Store:
             os.close(fd)
         with self._db(write=True) as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in (0, 1, 2, 3):
                 raise ValueError('unsupported watch database version')
             for statement in _SCHEMA.split(';'):
                 if statement.strip():
                     db.execute(statement)
-            db.execute('PRAGMA user_version=2')
+            if version < 3:
+                for cached in db.execute('SELECT wallet,body FROM observations').fetchall():
+                    self._remember_funding(db,cached['wallet'],json.loads(cached['body']))
+            db.execute('PRAGMA user_version=3')
 
     @contextmanager
     def _db(self, write=False):
@@ -228,6 +231,16 @@ class Store:
             result = self._detail(db, wallet_id)
         return result
 
+    def _remember_funding(self, db, wallet_id, observation):
+        # Positive evidence permanently consumes a receiving coordinate, even
+        # when a later rescan/reorg removes the cached observation. This is not
+        # signing authority or a claim that the deposit remains confirmed.
+        scripts={output['script'] for record in observation.get('records',{}).values()
+                 for output in record.get('outputs',[])}
+        for vault in db.execute('SELECT role,idx,funding,state FROM vaults WHERE wallet=?',(wallet_id,)).fetchall():
+            if vault['state'] in ('available','issued') and json.loads(vault['funding'])['script_pubkey'] in scripts:
+                self._retire(db,wallet_id,vault['role'],str(int.from_bytes(vault['idx'],'big')))
+
     def save_observation(self, wallet_id, generation, observation):
         if type(generation) is not int or generation < 0 or type(observation) is not dict:
             raise ValueError('invalid scanner observation')
@@ -238,6 +251,7 @@ class Store:
                 raise ValueError('unknown wallet')
             matched = row[0] == generation
             if matched:
+                self._remember_funding(db,wallet_id,observation)
                 db.execute('INSERT OR REPLACE INTO observations VALUES(?,?,?)', (wallet_id, generation, body))
         return matched
 
@@ -421,7 +435,7 @@ class Store:
             idx=int(index).to_bytes(8,'big')
             if db.execute('SELECT 1 FROM fundings WHERE wallet=? AND role=? AND idx=?',(wallet_id,role,idx)).fetchone(): raise ValueError('vault already has a funding intent')
             selected=next((v for v in detail['vaults'] if (v['role'],v['index'])==(role,index)),None)
-            if selected is None or selected['state']=='quarantined' or db.execute('SELECT 1 FROM payments WHERE wallet=? AND role=? AND idx=?',(wallet_id,role,idx)).fetchone():
+            if selected is None or selected['state']!='available' or db.execute('SELECT 1 FROM payments WHERE wallet=? AND role=? AND idx=?',(wallet_id,role,idx)).fetchone():
                 raise ValueError('vault unavailable for new external funding')
             assigned=db.execute('SELECT request FROM allocations WHERE wallet=? AND role=? AND idx=?',(wallet_id,role,idx)).fetchone()
             if assigned and assigned[0].startswith('payment-change-'): raise ValueError('vault is reserved as payment change')

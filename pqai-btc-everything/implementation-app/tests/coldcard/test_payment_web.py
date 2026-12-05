@@ -182,7 +182,10 @@ class PaymentWebTests(unittest.TestCase):
         inputs=[dict(prevout=payment.dsha(raw)+bytes(4),script_sig=b'',witness=[],sequence=0xffffffff) for raw in previous]
         template=PSBT({b'\0':payment.serialize_tx(dict(version=2,locktime=0,inputs=inputs,outputs=[(349000,b'\x51')]))},
                       [{b'\0':raw} for raw in previous],[{}]).serialize()
-        wid=self.legacy['batch']['wallet_id']
+        from test_payment import ALL
+        fresh=next(b for b in ALL if b['network']=='regtest' and b['construction']=='legacy' and b['profile']==100)
+        self.store.import_batch(public.encode_public(fresh))
+        wid=fresh['wallet_id']
         body=dict(wallet_id=wid,role='receive',index='0',template_hex=template.hex(),previous_hex=[],amount=100000,
                   fee=1000,external_change_address=segwit_address('regtest',0,b'\x22'*20),request_id='ordinary-external')
         self.app.route('/api/watch/funding/prepare',body)

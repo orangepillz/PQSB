@@ -61,6 +61,12 @@ def main():
         scripts={v['script_pubkey']:(v['role'],v['index']) for v in snapshot['vaults']}
         observation['view']=chain._view(observation,scripts)
         assert store.save_observation(wid,snapshot['generation'],observation)
+    # A distinct public profile supplies an unused target for the delayed-file
+    # intent test. It has no synthetic deposit or chain observation.
+    public_cases=json.loads(Path(__file__).with_name('public-v1-vectors.json').read_text())
+    fresh=next(b for b in public_cases if b['network']=='regtest' and b['construction']=='legacy' and b['profile']==100)
+    labels['fresh-legacy']='Fixture unused Legacy'
+    store.import_batch(public.encode_public(fresh),labels['fresh-legacy'])
     app=WatchApp(store,{'regtest':PublicFixtureCore()},verifier=payment.ConsensusVerifier(args.verifier))
     server=ThreadingHTTPServer(('127.0.0.1',0),handler_for(app))
     print(json.dumps(dict(url=f'http://127.0.0.1:{server.server_address[1]}/?t={app.token}',
