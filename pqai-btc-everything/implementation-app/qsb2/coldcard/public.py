@@ -15,7 +15,7 @@ MAX_VAULTS = 128
 UINT64_MAX = (1 << 64) - 1
 FORMAT = 'coldcard-pqsb-public'
 _TOP = frozenset(('format', 'version', 'derivation_version', 'network',
-                  'construction', 'profile', 'account', 'wallet_id', 'vaults'))
+                  'construction', 'profile', 'account', 'wallet_tag', 'wallet_id', 'vaults'))
 _VAULT = frozenset(('role', 'index', 'cosigner', 'scalar_commitments',
                     'auxiliary_commitments'))
 
@@ -42,13 +42,14 @@ def _profile(network, construction, profile):
     return levels[profile]
 
 
-def wallet_identity(network, construction, profile, account):
+def wallet_identity(network, construction, profile, account, wallet_tag):
     """Public consistency identifier; this hash is not a device signature."""
     _profile(network, construction, profile)
     account_bytes = _hex(account, 32, 'account')
+    tag_bytes = _hex(wallet_tag, 32, 'wallet_tag')
     body = (b'COLDCARD-PQSB/WALLET\0' + VERSION.to_bytes(2, 'big')
             + bytes((NETWORKS[network], CONSTRUCTIONS[construction]))
-            + profile.to_bytes(2, 'big') + account_bytes)
+            + profile.to_bytes(2, 'big') + account_bytes + tag_bytes)
     return hashlib.sha256(body).hexdigest()
 
 
@@ -134,7 +135,7 @@ def validate_public(batch):
         if type(batch[key]) is not int or batch[key] != VERSION:
             raise ValueError(f'unsupported {key}')
     network, construction, profile = batch['network'], batch['construction'], batch['profile']
-    expected = wallet_identity(network, construction, profile, batch['account'])
+    expected = wallet_identity(network, construction, profile, batch['account'], batch['wallet_tag'])
     _hex(batch['wallet_id'], 32, 'wallet_id')
     if batch['wallet_id'] != expected:
         raise ValueError('wallet identity mismatch')
@@ -154,7 +155,7 @@ def validate_public(batch):
         clean_vaults.append(clean)
     return dict(format=FORMAT, version=VERSION, derivation_version=VERSION,
                 network=network, construction=construction, profile=profile,
-                account=batch['account'], wallet_id=expected, vaults=clean_vaults)
+                account=batch['account'], wallet_tag=batch['wallet_tag'], wallet_id=expected, vaults=clean_vaults)
 
 
 def _pairs(pairs):
@@ -195,11 +196,12 @@ def encode_public(batch):
     return data
 
 
-def make_public_batch(*, network, construction, profile, account, vaults):
+def make_public_batch(*, network, construction, profile, account, wallet_tag, vaults):
     """Export helper accepting public fields only, never a secret-bearing Lock."""
     return validate_public(dict(format=FORMAT, version=VERSION, derivation_version=VERSION,
                                 network=network, construction=construction, profile=profile,
-                                account=account, wallet_id=wallet_identity(network, construction, profile, account),
+                                account=account, wallet_tag=wallet_tag,
+                                wallet_id=wallet_identity(network, construction, profile, account, wallet_tag),
                                 vaults=vaults))
 
 

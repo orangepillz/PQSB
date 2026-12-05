@@ -126,6 +126,15 @@ def hash160(data):
     return hashlib.new('ripemd160', hashlib.sha256(data).digest()).digest()
 
 
+def wallet_tag(binary_seed, coordinates):
+    """Public seed-bound wallet identity tag, independent of role and vault index."""
+    if type(binary_seed) is not bytes or len(binary_seed) != 64:
+        raise ValueError('requires the 64-byte BIP39 binary seed')
+    context = coordinates.encode()[:38]
+    root = hmac.digest(binary_seed, ROOT_DOMAIN + uint(coordinates.version, 2), 'sha512')
+    return hmac.digest(root, b'COLDCARD-PQSB/WALLET-TAG\x00' + context, 'sha512')[:32]
+
+
 def derive(binary_seed, coordinates):
     """Return dev-only secret values; must never be imported by watch-only code."""
     if type(binary_seed) is not bytes or len(binary_seed) != 64:

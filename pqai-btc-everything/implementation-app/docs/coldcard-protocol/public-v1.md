@@ -15,6 +15,7 @@ The transport is UTF-8 JSON, at most 2 MiB, with no duplicate object keys or non
 | `construction` | `"segwit-pins"` or `"legacy"` |
 | `profile` | An integer key in the corresponding table in `qsb2/coldcard/parameters.py` |
 | `account` | 32 bytes, encoded as 64 lowercase hexadecimal characters |
+| `wallet_tag` | 32-byte seed-derived public tag, in lowercase hexadecimal |
 | `wallet_id` | 32-byte consistency identifier defined below, in lowercase hexadecimal |
 | `vaults` | Array of 1 through 128 vault objects |
 
@@ -39,12 +40,14 @@ The Q account coordinate is public, not additional secret entropy or a random de
 ```
 account = SHA256("COLDCARD-PQSB/ACCOUNT\0" || U16BE(1) || UID12 || U32BE(counter))
 wallet_id = SHA256("COLDCARD-PQSB/WALLET\0" || U16BE(1)
-                   || U8(network) || U8(construction) || U16BE(profile) || account)
+                   || U8(network) || U8(construction) || U16BE(profile) || account || wallet_tag)
 ```
 
 The quoted domains denote ASCII bytes including the trailing zero byte. Network codes are main=0 and regtest=1; construction codes are segwit-pins=0 and legacy=1. `account` in the second formula is the raw 32-byte coordinate. Backing up the public account coordinate suffices for derivation; a batch need not expose the raw device UID or counter. This document does not establish that enrollment-counter provenance or journal durability has been implemented or validated on Q.
 
-The wallet identifier is a public metadata consistency hash, **not authentication**. It does not include the vault commitments. Anyone can construct a consistent batch and wallet identifier. The user must verify the active wallet/account and the actual receiving script or address on Q through the eventual authenticated device workflow. A matching wallet identifier alone cannot prove device ownership or prevent replacement of vault commitments.
+The `wallet_tag` is derived by the authoritative derivation-v1 specification from the active BIP39 binary seed and the wallet-level coordinates (version, network, construction, profile, account), independent of role and index. It separates seeds and passphrase wallets that share a device account coordinate. It is public metadata supplied by Q; the companion accepts it without deriving or possessing the seed.
+
+The wallet identifier is a public metadata consistency hash, **not authentication**. It does not include the vault commitments. Anyone can copy or invent a public tag and construct a consistent batch and wallet identifier. The parser cannot establish that the tag was derived from the claimed active seed. The user must verify the active wallet/account and the actual receiving script or address on Q through the eventual authenticated device workflow. A matching wallet identifier alone cannot prove device ownership or prevent replacement of vault commitments.
 
 ## Local reconstruction and API
 
@@ -52,9 +55,9 @@ The wallet identifier is a public metadata consistency hash, **not authenticatio
 
 - `parse_public(bytes_or_text)`: bounded JSON parsing and validation; returns an independent normalized dictionary.
 - `validate_public(batch)`: validates an in-memory dictionary and copies its containers.
-- `make_public_batch(network=..., construction=..., profile=..., account=..., vaults=...)`: keyword-only export helper accepting only public material.
+- `make_public_batch(network=..., construction=..., profile=..., account=..., wallet_tag=..., vaults=...)`: keyword-only export helper accepting only public material.
 - `encode_public(batch)`: validated deterministic JSON bytes, with sorted object keys and no insignificant spaces.
-- `wallet_identity(network, construction, profile, account)`: public consistency hash.
+- `wallet_identity(network, construction, profile, account, wallet_tag)`: public consistency hash.
 - `reconstruct_public(batch)`: per-vault `role`, `index`, `script`, `script_pubkey` and `address`; scripts are lowercase hexadecimal.
 
 SegWit reconstruction uses the reference `p2wsh_pins.script_of` and computes the P2WSH scriptPubKey and network address locally. Legacy reconstruction uses only the public layout methods and public dummy signatures, without invoking a secret-bearing Lock constructor, secret generator or derivation oracle. Legacy funding is the exact **bare scriptPubKey**, with `address` set to null. No conventional address is invented; subsequent funding identification uses script and outpoint. Legacy's nonstandard transaction policy and miner-submission requirements remain separate from this format.
