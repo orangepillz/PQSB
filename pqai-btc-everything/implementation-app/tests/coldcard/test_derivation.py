@@ -78,7 +78,7 @@ class DerivationTest(unittest.TestCase):
     def test_coordinate_encoding_and_validation(self):
         self.assertEqual(len(self.coord.encode()), 47)
         self.assertEqual(self.coord.encode().hex(), '000101000050' + '00' * 32 + '00' + '00' * 8)
-        for changes in ({'version': 2}, {'version': True}, {'index': -1}, {'index': 1 << 64}, {'index': True},
+        for changes in ({'version': 3}, {'version': True}, {'index': -1}, {'index': 1 << 64}, {'index': True},
                         {'profile': 81}, {'account': b''}, {'account': '00' * 32}, {'role': 'other'}, {'network': 'test'}):
             with self.assertRaises(ValueError):
                 derive.derive(self.seed, replace(self.coord, **changes))

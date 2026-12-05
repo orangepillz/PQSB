@@ -1,5 +1,7 @@
 # Coldcard PQSB finite public batches, version 1
 
+Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+
 This is a public-only interchange contract and development implementation. It does not enable production Q signing or establish that a key is safe to disclose. The companion app imports finite vault batches; it cannot extend them using an xpub or generate PQSB secrets. Secret fixture files in `tests/coldcard` are deliberately incompatible with this format and must never be funded.
 
 ## Wire contract

@@ -31,6 +31,9 @@ const assert = require('node:assert/strict');
     await page.locator('#import-file').setInputFiles(file);
     await page.getByRole('button',{name:'Import public batch',exact:true}).click();
     await page.getByRole('heading',{name:'My public Q',exact:true}).waitFor();
+    assert((await page.locator('#profile').innerText()).includes('v1 ·'));
+    assert((await page.locator('#discovery-coverage').innerText()).includes('v1 metadata-dependent recovery'));
+    await page.waitForFunction(()=>document.getElementById('wallets').textContent.includes('v1 · recovery metadata required'));
     // Failed wallet switch must not leave old-wallet controls targeting another ID.
     const other=batches.find(b=>b.network==='main' && b.construction==='segwit-pins' && b.profile===64);
     await page.evaluate(async other=>{await api('/api/watch/import',{batch:JSON.stringify(other),label:'Other main wallet'});await refreshList();},other);

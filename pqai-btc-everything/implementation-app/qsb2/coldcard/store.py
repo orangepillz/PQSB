@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS fundings (
 '''
 
 
+def _account_namespace(batch):
+    # Preserve v1 database keys; enumerable v2 coordinates are a distinct domain.
+    return 'v2:' + batch['wallet_id'] if batch['derivation_version'] == 2 else batch['account']
+
+
 def _json(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True, allow_nan=False)
 
@@ -134,6 +139,12 @@ class Store:
                             for v in db.execute('SELECT * FROM vaults WHERE wallet=? ORDER BY role,idx', (wallet_id,))]
         observed = db.execute('SELECT body FROM observations WHERE wallet=? AND generation=?', (wallet_id, row['generation'])).fetchone()
         result['observation'] = json.loads(observed[0]) if observed else None
+        from .chain import effective_view
+        result['observation_view'] = effective_view(result['observation'])
+        result['discovery_only'] = result['derivation_version'] == 2 and result['allocation_disabled']
+        if result['derivation_version'] == 2:
+            from .discovery import coverage
+            result['discovery'] = coverage(result)
         return result
 
     def wallets(self):
@@ -144,20 +155,42 @@ class Store:
         with self._db() as db:
             return self._detail(db, wallet_id)
 
+    def wallet_index(self):
+        """Small public descriptors; never materialize chain checkpoints/bodies."""
+        with self._db() as db:
+            result = []
+            for row in db.execute('SELECT * FROM wallets ORDER BY id'):
+                item = json.loads(row['metadata'])
+                item.update(label=row['label'], generation=row['generation'],
+                    vault_count=db.execute('SELECT COUNT(*) FROM vaults WHERE wallet=?',(row['id'],)).fetchone()[0],
+                    allocation_disabled=db.execute('SELECT 1 FROM blocked_accounts WHERE account=?',(row['account'],)).fetchone() is not None)
+                result.append(item)
+            return result
+
+    def generation(self, wallet_id):
+        with self._db() as db:
+            row = db.execute('SELECT generation FROM wallets WHERE id=?',(wallet_id,)).fetchone()
+            if row is None: raise ValueError('Unknown wallet')
+            return row[0]
+
     def snapshot(self, wallet_id):
         return self.wallet(wallet_id)
 
-    def _import(self, db, batch, label):
+    def _import(self, db, batch, label, recovery=False):
         wallet_id = batch['wallet_id']
+        account_key = _account_namespace(batch)
         metadata = _json({key: batch[key] for key in _META})
         existing = db.execute('SELECT metadata FROM wallets WHERE id=?', (wallet_id,)).fetchone()
         if existing and existing[0] != metadata:
             raise ValueError('wallet metadata conflict')
         if not existing:
-            db.execute('INSERT INTO wallets(id,metadata,label,account) VALUES(?,?,?,?)', (wallet_id, metadata, label, batch['account']))
+            db.execute('INSERT INTO wallets(id,metadata,label,account) VALUES(?,?,?,?)', (wallet_id, metadata, label, account_key))
             for role in ('receive', 'change'):
                 db.execute('INSERT INTO floors VALUES(?,?,?)', (wallet_id, role, '0'))
-        disabled = db.execute('SELECT 1 FROM blocked_accounts WHERE account=?', (batch['account'],)).fetchone() is not None
+        if batch['derivation_version'] == 2 and (recovery or batch['purpose'] == 'discovery'):
+            db.execute('INSERT OR IGNORE INTO blocked_accounts VALUES(?)', (account_key,))
+            db.execute("UPDATE vaults SET state='quarantined' WHERE wallet=? AND state='available'",(wallet_id,))
+        disabled = db.execute('SELECT 1 FROM blocked_accounts WHERE account=?', (account_key,)).fetchone() is not None
         added = False
         for vault, funding in zip(batch['vaults'], public.reconstruct_public(batch)):
             idx = int(vault['index']).to_bytes(8, 'big')
@@ -187,11 +220,12 @@ class Store:
             db.execute('DELETE FROM observations WHERE wallet=?', (wallet_id,))
         return wallet_id
 
-    def import_batch(self, raw, label=''):
+    def import_batch(self, raw, label='', *, recovery=False):
+        if type(recovery) is not bool: raise ValueError('recovery must be boolean')
         batch = public.parse_public(raw)
         label = _label(label)
         with self._db(write=True) as db:
-            wallet_id = self._import(db, batch, label)
+            wallet_id = self._import(db, batch, label, recovery)
             result = self._detail(db, wallet_id)
         return result
 
@@ -314,14 +348,16 @@ class Store:
                 if prior[0]!=intent: raise ValueError('request identifier reused with different payment intent')
                 return self._record(db,request_id)
             detail=self._detail(db,wallet_id)
-            if detail['allocation_disabled']: raise ValueError('restored accounts cannot prepare new payments')
+            if detail['allocation_disabled'] and not detail['discovery_only']: raise ValueError('restored accounts cannot prepare new payments')
             source=pay.vault(detail,role,index)
-            if source['state']=='quarantined': raise ValueError('quarantined vault cannot prepare a payment')
+            if source['state']=='quarantined' and not detail['discovery_only']: raise ValueError('quarantined vault cannot prepare a payment')
             idx=int(index).to_bytes(8,'big')
             if db.execute('SELECT 1 FROM payments WHERE wallet=? AND role=? AND idx=?',(wallet_id,role,idx)).fetchone():
                 raise ValueError('vault already has a permanent payment intent, regardless of outpoint')
             remaining=fund['outputs'][vout][0]-amount-fee; pay.sats(remaining)
             target=None
+            if detail['discovery_only'] and remaining:
+                raise ValueError('discovery-only request must sweep without allocating ambiguous change')
             self._retire(db,wallet_id,role,index)
             if remaining:
                 if not change: raise ValueError('remaining value requires fresh PQSB change')
@@ -601,7 +637,7 @@ class Store:
                 for batch in entry['batches']:
                     self._import(db, batch, entry['label'])
                 self._restore_requests(db, entry)
-                account = entry['batches'][0]['account']
+                account = _account_namespace(entry['batches'][0])
                 db.execute('INSERT OR IGNORE INTO blocked_accounts VALUES(?)', (account,))
                 db.execute("UPDATE vaults SET state='quarantined' WHERE state='available' AND wallet IN (SELECT id FROM wallets WHERE account=?)", (account,))
                 for item in entry['retired'] + entry['allocations']:

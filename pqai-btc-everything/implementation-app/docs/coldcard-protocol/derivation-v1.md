@@ -1,5 +1,7 @@
 # COLDCARD PQSB deterministic derivation, version 1
 
+Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+
 This document fixes the v1 derivation math and public account namespace. It does
 not authorize signing. Durable one-time state, verification of account origin,
 and restoration policy are separate gates. The executable oracle is exclusively

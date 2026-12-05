@@ -16,6 +16,7 @@ UINT64_MAX = (1 << 64) - 1
 FORMAT = 'coldcard-pqsb-public'
 _TOP = frozenset(('format', 'version', 'derivation_version', 'network',
                   'construction', 'profile', 'account', 'wallet_tag', 'wallet_id', 'vaults'))
+_TOP_V2 = _TOP | {'purpose'}
 _VAULT = frozenset(('role', 'index', 'cosigner', 'scalar_commitments',
                     'auxiliary_commitments'))
 
@@ -42,12 +43,27 @@ def _profile(network, construction, profile):
     return levels[profile]
 
 
-def wallet_identity(network, construction, profile, account, wallet_tag):
+def derivation_version(value):
+    if type(value) is not int or value not in (1, 2):
+        raise ValueError('unsupported derivation version')
+    return value
+
+
+def account_index(account):
+    value = _hex(account, 32, 'account')
+    if value[:28] != bytes(28):
+        raise ValueError('v2 account must be 28 zero bytes followed by uint32')
+    return int.from_bytes(value[28:], 'big')
+
+
+def wallet_identity(network, construction, profile, account, wallet_tag, version=VERSION):
     """Public consistency identifier; this hash is not a device signature."""
     _profile(network, construction, profile)
+    derivation_version(version)
+    if version == 2: account_index(account)
     account_bytes = _hex(account, 32, 'account')
     tag_bytes = _hex(wallet_tag, 32, 'wallet_tag')
-    body = (b'COLDCARD-PQSB/WALLET\0' + VERSION.to_bytes(2, 'big')
+    body = (b'COLDCARD-PQSB/WALLET\0' + version.to_bytes(2, 'big')
             + bytes((NETWORKS[network], CONSTRUCTIONS[construction]))
             + profile.to_bytes(2, 'big') + account_bytes + tag_bytes)
     return hashlib.sha256(body).hexdigest()
@@ -128,14 +144,17 @@ def _vault(value, construction, profile):
 
 def validate_public(batch):
     """Validate an in-memory batch and return an independent normalized copy."""
-    _exact(batch, _TOP, 'batch')
+    if type(batch) is not dict: raise ValueError('batch object required')
+    _exact(batch, _TOP_V2 if batch.get('version') == 2 else _TOP, 'batch')
     if batch['format'] != FORMAT or type(batch['format']) is not str:
         raise ValueError('unsupported public format')
-    for key in ('version', 'derivation_version'):
-        if type(batch[key]) is not int or batch[key] != VERSION:
-            raise ValueError(f'unsupported {key}')
+    version = derivation_version(batch['derivation_version'])
+    if type(batch['version']) is not int or batch['version'] != version:
+        raise ValueError('public and derivation versions must match')
+    if version == 2 and (type(batch['purpose']) is not str or batch['purpose'] not in ('allocated','discovery')):
+        raise ValueError('v2 purpose must be allocated or discovery')
     network, construction, profile = batch['network'], batch['construction'], batch['profile']
-    expected = wallet_identity(network, construction, profile, batch['account'], batch['wallet_tag'])
+    expected = wallet_identity(network, construction, profile, batch['account'], batch['wallet_tag'], version)
     _hex(batch['wallet_id'], 32, 'wallet_id')
     if batch['wallet_id'] != expected:
         raise ValueError('wallet identity mismatch')
@@ -153,9 +172,11 @@ def validate_public(batch):
             raise ValueError('commitment reused across vaults')
         seen_commitments.update(commitments)
         clean_vaults.append(clean)
-    return dict(format=FORMAT, version=VERSION, derivation_version=VERSION,
+    result = dict(format=FORMAT, version=version, derivation_version=version,
                 network=network, construction=construction, profile=profile,
                 account=batch['account'], wallet_tag=batch['wallet_tag'], wallet_id=expected, vaults=clean_vaults)
+    if version == 2: result['purpose'] = batch['purpose']
+    return result
 
 
 def _pairs(pairs):
@@ -196,13 +217,16 @@ def encode_public(batch):
     return data
 
 
-def make_public_batch(*, network, construction, profile, account, wallet_tag, vaults):
+def make_public_batch(*, network, construction, profile, account, wallet_tag, vaults, version=VERSION, purpose=None):
     """Export helper accepting public fields only, never a secret-bearing Lock."""
-    return validate_public(dict(format=FORMAT, version=VERSION, derivation_version=VERSION,
-                                network=network, construction=construction, profile=profile,
-                                account=account, wallet_tag=wallet_tag,
-                                wallet_id=wallet_identity(network, construction, profile, account, wallet_tag),
-                                vaults=vaults))
+    value = dict(format=FORMAT, version=version, derivation_version=version,
+                 network=network, construction=construction, profile=profile,
+                 account=account, wallet_tag=wallet_tag,
+                 wallet_id=wallet_identity(network, construction, profile, account, wallet_tag, version),
+                 vaults=vaults)
+    if version == 2: value['purpose'] = 'discovery' if purpose is None else purpose
+    elif purpose is not None: raise ValueError('v1 has no purpose field')
+    return validate_public(value)
 
 
 def reconstruct_public(batch):

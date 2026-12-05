@@ -37,20 +37,23 @@ def reference_lock(secret):
     return legacy_four.Lock(lengths, selections, secret['scalars'], secret['auxiliary'], secret['cosigner'])
 
 
-def generate():
+def generate(version=1):
     from qsb2.tx import p2wsh_address
     seed = bip39_seed()
     if seed.hex() != KNOWN_SEED:
         raise RuntimeError('BIP39 fixture seed mismatch')
-    result = {'format': 'pqsb-secret-test-vectors', 'version': 1,
+    result = {'format': 'pqsb-secret-test-vectors', 'version': version,
               'status': 'PUBLIC SECRET TEST FIXTURES; NOT A WALLET EXPORT; NEVER FUND',
               'reference_commit': REFERENCE_COMMIT, 'mnemonic': MNEMONIC, 'passphrase': PASSPHRASE,
-              'binary_seed_hex': seed.hex(), 'root_hex': hmac.digest(seed, derive.ROOT_DOMAIN + b'\x00\x01', 'sha512').hex(),
+              'binary_seed_hex': seed.hex(), 'root_hex': hmac.digest(seed, derive.ROOT_DOMAIN + version.to_bytes(2,'big'), 'sha512').hex(),
               'account_origin': {'device_uid_hex': FIXTURE_UID.hex(), 'counter': FIXTURE_COUNTER}, 'vectors': []}
+    if version == 2:
+        result.pop('account_origin')
+        result['account_index'] = '0'
     for network in derive.NETWORKS:
         for construction, profiles in [('segwit-pins', derive.SEGWIT), ('legacy', derive.LEGACY)]:
             for profile in profiles:
-                coord = derive.Coordinates(network, construction, profile, derive.account_id(FIXTURE_UID, FIXTURE_COUNTER), 'receive', 0)
+                coord = derive.Coordinates(network, construction, profile, derive.account_id(FIXTURE_UID, FIXTURE_COUNTER) if version==1 else bytes(32), 'receive', 0, version)
                 secret = derive.derive(seed, coord)
                 lock = reference_lock(secret)  # Constructor enforces pinned scalar/setup constraints.
                 item = dict(network=network, construction=construction, profile=profile, account=coord.account.hex(),
@@ -71,9 +74,10 @@ def generate():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
+    parser.add_argument('--version', type=int, choices=(1,2), default=1)
     args = parser.parse_args()
-    result = generate()
-    file = ROOT / 'derivation-v1-vectors.json'
+    result = generate(args.version)
+    file = ROOT / ('derivation-v%d-vectors.json' % args.version)
     if args.write:
         file.write_text(json.dumps(result, indent=2) + '\n')
     elif json.loads(file.read_text()) != result:

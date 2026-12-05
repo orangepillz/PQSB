@@ -41,7 +41,7 @@ class Coordinates:
     version: int = VERSION
 
     def encode(self):
-        if type(self.version) is not int or self.version != VERSION:
+        if type(self.version) is not int or self.version not in (1, 2):
             raise ValueError('unsupported derivation version')
         if self.network not in NETWORKS or self.construction not in CONSTRUCTIONS or self.role not in ROLES:
             raise ValueError('unsupported coordinate enum')
@@ -50,6 +50,8 @@ class Coordinates:
             raise ValueError('unsupported profile')
         if type(self.account) is not bytes or len(self.account) != 32:
             raise ValueError('account must be opaque public 32 bytes')
+        if self.version == 2 and self.account[:28] != bytes(28):
+            raise ValueError('noncanonical v2 account index')
         return (uint(self.version, 2) + uint(NETWORKS[self.network], 1)
                 + uint(CONSTRUCTIONS[self.construction], 1) + uint(self.profile, 2)
                 + self.account + uint(ROLES[self.role], 1) + uint(self.index, 8))

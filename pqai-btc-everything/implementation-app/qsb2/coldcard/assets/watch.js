@@ -1,6 +1,8 @@
 'use strict';
 const token = new URL(location.href).searchParams.get('t') || '';
 const $ = id => document.getElementById(id);
+let discoveryPlan=[], discoveryCancelled=false, discoveryQR=null, discoveryEpoch=0;
+let recoveryRunning = false;
 let selected = null;
 let rendered = null;
 let autoScan = false;
@@ -24,7 +26,7 @@ async function refreshList() {
   for (const wallet of state.wallets) {
     const button = document.createElement('button'); button.className = 'wallet' + (wallet.wallet_id === selected ? ' active' : '');
     const name = document.createElement('span'); name.textContent = wallet.label;
-    const meta = document.createElement('small'); meta.textContent = `${wallet.network} · ${wallet.construction}`;
+    const meta = document.createElement('small'); meta.textContent = `${wallet.network} · ${wallet.construction} · v${wallet.derivation_version} · ${wallet.derivation_version===1?'recovery metadata required':'seed-only public discovery'}`;
     button.append(name, meta); button.onclick = () => action(button, () => choose(wallet.wallet_id)); $('wallets').append(button);
   }
   if (!selected && state.wallets.length) await choose(state.wallets[0].wallet_id);
@@ -47,9 +49,12 @@ async function detail() {
   for(const key of ['receive','scan','rescan','rename']) $(key).disabled = false;
   $('empty').hidden = true; $('detail').hidden = false; $('wallet-name').textContent = wallet.label;
   $('network').textContent = wallet.network; $('identity').textContent = `Wallet ID ${wallet.wallet_id}`;
-  $('profile').textContent = `${wallet.construction} · profile ${wallet.profile} (classical forgery-work label, not guaranteed quantum security)`;
+  $('profile').textContent = `v${wallet.derivation_version} · ${wallet.construction} · profile ${wallet.profile} (classical forgery-work label, not guaranteed quantum security)`;
   $('recovery').hidden = !wallet.allocation_disabled;
-  $('recovery').textContent = 'Restored account: fresh allocation is disabled. Import a newly enrolled account from Q; old vaults remain visible for history.';
+  $('discovery-coverage').textContent=wallet.discovery ? JSON.stringify(wallet.discovery,null,2) : 'v1 metadata-dependent recovery: retain the original public account metadata. Seed-only enumeration is unavailable; trusted one-time history remains required to sign.';
+  $('with-change').disabled=wallet.discovery_only;
+  if(wallet.discovery_only)$('with-change').checked=false;
+  $('recovery').textContent = wallet.discovery_only ? 'Discovery only: keys and funds can be located, but trusted one-time history is still required on Q. No fresh receive/change allocation. Sweep PSBT preparation grants no authority.' : 'Restored account: fresh allocation is disabled. Import a newly enrolled account from Q; old vaults remain visible for history.';
   $('receive').disabled = wallet.allocation_disabled;
   const counts = role => wallet.vaults.filter(v => v.role === role && v.state === 'available').length;
   $('pools').textContent = `${counts('receive')} receive / ${counts('change')} change vaults available in this finite pool.`;
@@ -77,7 +82,13 @@ $('rescan').onclick = () => action($('rescan'), async () => { if(!selected || re
 $('rename').onclick = () => action($('rename'), async () => { if(!selected || rendered!==selected)return; const label=prompt('Wallet name', $('wallet-name').textContent); if(label===null)return; await api('/api/watch/rename',{wallet_id:selected,label}); await detail(); await refreshList(); });
 refreshList().catch(error=>notice(error.message));
 
+function stopDiscoveryQR() {
+  discoveryEpoch++;
+  if(discoveryQR){discoveryQR.stop();discoveryQR=null;}
+  $('discovery-display').replaceChildren();
+}
 function stopTransfers() {
+  stopDiscoveryQR();
   transferEpoch++; cameraController?.stop(); cameraController=null; qrController?.stop(); qrController=null;
   $('camera-panel').hidden=true; $('camera-video').srcObject=null; $('qr-display').replaceChildren();
 }
@@ -86,10 +97,11 @@ function requestBody(record=currentRequest) {
   return {wallet_id:record.wallet_id,request_id:record.request_id,flow:record.kind};
 }
 function applyGates() {
+  $('discovery-scan').disabled=recoveryRunning;$('discovery-scan-cancel').disabled=!recoveryRunning;
   const valid=!!currentWallet && rendered===selected && currentWallet.wallet_id===selected;
   const request=valid && currentRequest?.wallet_id===selected ? currentRequest : null;
   const gates={receive:!valid || currentWallet?.allocation_disabled,scan:!valid,rescan:!valid,rename:!valid,
-    'prepare-payment':!valid || currentWallet?.allocation_disabled || !$('spend-input').value,
+    'prepare-payment':!valid || (currentWallet?.allocation_disabled && !currentWallet?.discovery_only) || !$('spend-input').value,
     'prepare-funding':!valid || currentWallet?.allocation_disabled || !$('funding-vault').value,
     'request-qr':!request || request.state==='cancelled','request-download':!request || request.state==='cancelled',
     'request-scan':!request || request.state==='cancelled' || !currentWallet?.verification_configured,
@@ -222,3 +234,59 @@ $('request-broadcast').onclick=()=>action($('request-broadcast'),async()=>{const
 window.addEventListener('pagehide',stopTransfers);
 
 $('request-reverify').onclick=()=>action($('request-reverify'),async()=>{const body=requestBody();const record=await api('/api/watch/request/reverify',body);if(selected===body.wallet_id){currentRequest=record;await detail();}notice('Restored result reconciled with the original request and independently consensus-verified.');});
+
+// Discovery is public range enumeration, never an address/authority allocation.
+$('discovery-plan').onclick=()=>action($('discovery-plan'),async()=>{
+  const value=await api('/api/watch/discovery/plan',{network:$('discovery-network').value,account_start:$('discovery-account').value,
+    account_count:Number($('discovery-accounts').value),start:$('discovery-start').value,count:Number($('discovery-count').value)});
+  discoveryPlan=value.requests;$('discovery-requests').replaceChildren();
+  discoveryPlan.forEach((r,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=`Account ${r.account_index} · ${r.construction} ${r.profile} · ${r.role} ${r.start} + ${r.count}`;$('discovery-requests').append(o);});
+  $('discovery-progress').textContent=`${discoveryPlan.length} requests planned; no coverage imported yet. Requests do not authorize signing.`;
+});
+async function discoveryRequest(){
+  const request=discoveryPlan[Number($('discovery-requests').value)];if(!request)throw Error('Plan a discovery interval first.');
+  return api('/api/watch/discovery/request',{request});
+}
+$('discovery-download').onclick=()=>action($('discovery-download'),async()=>{const data=await discoveryRequest();downloadBinary(fromHex(data.hex),'pqsb-discovery-request.json');});
+$('discovery-qr').onclick=()=>action($('discovery-qr'),async()=>{
+  stopDiscoveryQR();const epoch=discoveryEpoch;
+  const data=await discoveryRequest();if(epoch!==discoveryEpoch)return;
+  const {showBBQr}=await import('/transport.js');if(epoch!==discoveryEpoch)return;
+  discoveryQR=showBBQr($('discovery-display'),fromHex(data.hex),'J');
+});
+$('discovery-cancel').onclick=()=>{discoveryCancelled=true;stopDiscoveryQR();};
+$('discovery-import').onclick=()=>action($('discovery-import'),async()=>{
+  const file=$('discovery-file').files[0];if(!file)throw Error('Choose a Q public NDJSON export.');
+  if(file.size>67108864)throw Error('Use bulk export files of at most 64 MiB.');
+  discoveryCancelled=false;const reader=file.stream().getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let pending='',count=0,last=null;
+  async function line(text){if(!text || new TextEncoder().encode(text).length>2097152 || count>=4096)throw Error('Invalid/oversized public line or more than 4096 batches. Earlier batches remain imported.');
+    last=await api('/api/watch/discovery/import',{batch:text,label:$('label').value.trim()||'Recovered Q wallet'});count++;$('discovery-progress').textContent=`${count} batches imported; exact coverage preserved. Signing authority not restored.`;}
+  try{while(!discoveryCancelled){const chunk=await reader.read();pending+=decoder.decode(chunk.value||new Uint8Array(),{stream:!chunk.done});
+    let end;while((end=pending.indexOf('\n'))>=0 && !discoveryCancelled){await line(pending.slice(0,end));pending=pending.slice(end+1);}
+    if(pending.length>2097152)throw Error('Oversized public line; earlier batches remain imported.');
+    if(chunk.done){if(pending&&!discoveryCancelled)await line(pending);break;}}
+  }finally{await reader.cancel();reader.releaseLock();await refreshList();if(last)await choose(last.wallet_id);}
+  $('discovery-progress').textContent=`${discoveryCancelled?'Cancelled':'Imported'}: ${count} batches retained. Reimport to resume; scan Core for exact chain coverage.`;
+});
+window.addEventListener('pagehide',()=>{discoveryCancelled=true;});
+
+let recoveryPoll=null, recoveryPollEpoch=0;
+async function recoveryStatus() {
+  const network=$('discovery-network').value, epoch=++recoveryPollEpoch;
+  clearTimeout(recoveryPoll);recoveryPoll=null;
+  const status=await api('/api/watch/discovery/scan/status',{network});
+  if(epoch!==recoveryPollEpoch || network!==$('discovery-network').value)return;
+  $('discovery-scan-progress').textContent=`${network}: ${status.status} · ${status.completed_wallets||0}/${status.total_wallets||0} wallets this round · ${status.rounds||0} rounds · ${status.body_fetches||0} body fetches. ${status.message||''}`;
+  recoveryRunning=!!status.running;
+  $('discovery-scan').disabled=recoveryRunning;$('discovery-scan-cancel').disabled=!status.running;
+  if(status.running)recoveryPoll=setTimeout(()=>recoveryStatus().catch(error=>notice(error.message)),1000);
+}
+$('discovery-scan').onclick=()=>action($('discovery-scan'),async()=>{
+  await api('/api/watch/discovery/scan',{network:$('discovery-network').value});await recoveryStatus();
+});
+$('discovery-scan-cancel').onclick=()=>action($('discovery-scan-cancel'),async()=>{
+  await api('/api/watch/discovery/scan/cancel',{network:$('discovery-network').value});await recoveryStatus();
+});
+$('discovery-network').addEventListener('change',()=>recoveryStatus().catch(error=>notice(error.message)));
+window.addEventListener('pagehide',()=>{recoveryPollEpoch++;clearTimeout(recoveryPoll);});
+recoveryStatus().catch(error=>notice(error.message));

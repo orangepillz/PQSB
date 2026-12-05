@@ -22,6 +22,7 @@ jobs:
         run: |
           PYTHONPATH=. python -m unittest discover -s tests/coldcard -p 'test_*.py' -v
           python tests/coldcard/vectors.py
+          python tests/coldcard/vectors.py --version 2
       - name: Install pinned browser test runtime
         working-directory: pqai-btc-everything/implementation-app/tests/coldcard
         run: |
@@ -39,5 +40,7 @@ jobs:
         working-directory: pqai-btc-everything/implementation-app
         run: |
           node tests/coldcard/browser_watch.cjs
+          node tests/coldcard/browser_discovery.cjs
+          node tests/coldcard/browser_bulk.cjs
           node tests/coldcard/browser_transport.cjs
           PQSB_CONSENSUS_VERIFIER="$PWD/verifier/target/release/qsb_verify" node tests/coldcard/browser_payment.cjs
