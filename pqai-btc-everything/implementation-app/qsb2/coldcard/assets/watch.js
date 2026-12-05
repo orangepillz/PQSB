@@ -2,6 +2,7 @@
 const token = new URL(location.href).searchParams.get('t') || '';
 const $ = id => document.getElementById(id);
 let selected = null;
+let rendered = null;
 let autoScan = false;
 let pollTimer = null;
 const money = n => `${(Number(n) / 100000000).toFixed(8)} BTC`;
@@ -33,11 +34,15 @@ function rows(target, values) {
 }
 async function choose(id) {
   if (selected !== id) { autoScan = false; $('received').textContent = ''; }
+  rendered = null; $('detail').hidden = true;
+  for(const key of ['receive','scan','rescan','rename']) $(key).disabled = true;
   selected = id; await detail();
 }
 async function detail() {
   const id = selected; if (!id) return;
   const wallet = await api('/api/watch/wallet', {wallet_id:id}); if (selected !== id) return;
+  rendered = id;
+  for(const key of ['receive','scan','rescan','rename']) $(key).disabled = false;
   $('empty').hidden = true; $('detail').hidden = false; $('wallet-name').textContent = wallet.label;
   $('network').textContent = wallet.network; $('identity').textContent = `Wallet ID ${wallet.wallet_id}`;
   $('profile').textContent = `${wallet.construction} · profile ${wallet.profile} (classical forgery-work label, not guaranteed quantum security)`;
@@ -62,9 +67,9 @@ async function detail() {
 async function fileText(id, maximum) { const file=$(id).files[0]; if (!file) throw new Error('Choose a JSON file first.'); if (file.size>maximum) throw new Error('File exceeds the public import limit.'); return file.text(); }
 $('import').onclick = () => action($('import'), async () => { const batch=await fileText('import-file',2097152); const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Q wallet'}); await choose(wallet.wallet_id); await refreshList(); notice('Public batch imported. Verify receiving information on Q.'); });
 $('restore').onclick = () => action($('restore'), async () => { const backup=await fileText('restore-file',33554432); await api('/api/watch/restore',{backup}); await refreshList(); if(selected) await detail(); notice('Public backup restored with allocation quarantine.'); });
-$('backup').onclick = () => action($('backup'), async () => { const data=await api('/api/watch/backup'); const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})); const link=document.createElement('a'); link.href=url; link.download='pqsb-public-wallet-backup.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); notice('Public backup downloaded. Keep account coordinates for recovery.'); });
-$('receive').onclick = () => action($('receive'), async () => { const id=selected; if(!id) return; const key=`pqsb-allocation-${id}`; let request=sessionStorage.getItem(key); if(!request) {request=crypto.randomUUID(); sessionStorage.setItem(key,request);} const result=await api('/api/watch/allocate',{wallet_id:id,role:'receive',request_id:request}); sessionStorage.removeItem(key); if(selected !== id) {notice('Allocation committed for the previously selected wallet.'); return;} $('received').textContent=`Receive vault ${result.index}\n${result.address || 'Legacy bare script (nonstandard miner submission):\n'+result.script_pubkey}`; await detail(); notice('Fresh vault allocation committed. Verify on Q before funding.'); });
-$('scan').onclick = () => action($('scan'), async () => { if(autoScan) {autoScan=false; await detail(); return;} if(!selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected}); await detail(); });
-$('rescan').onclick = () => action($('rescan'), async () => { if(!selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected,reset:true}); await detail(); });
-$('rename').onclick = () => action($('rename'), async () => { const label=prompt('Wallet name', $('wallet-name').textContent); if(label===null)return; await api('/api/watch/rename',{wallet_id:selected,label}); await detail(); await refreshList(); });
+$('backup').onclick = () => action($('backup'), async () => { const response=await fetch('/api/watch/backup',{headers:{'X-Token':token},cache:'no-store'}); if(!response.ok) throw new Error('Public backup download failed.'); const blob=await response.blob(); if(blob.size>33554432) throw new Error('Public backup exceeds restore limit.'); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='pqsb-public-wallet-backup.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); notice('Public backup downloaded. Keep account coordinates for recovery.'); });
+$('receive').onclick = () => action($('receive'), async () => { const id=selected; if(!id || rendered!==id) return; const key=`pqsb-allocation-${id}`; let request=sessionStorage.getItem(key); if(!request) {request=crypto.randomUUID(); sessionStorage.setItem(key,request);} const result=await api('/api/watch/allocate',{wallet_id:id,role:'receive',request_id:request}); sessionStorage.removeItem(key); if(selected !== id || rendered !== id) {notice('Allocation committed for the previously selected wallet.'); return;} $('received').textContent=`Receive vault ${result.index}\n${result.address || 'Legacy bare script (nonstandard miner submission):\n'+result.script_pubkey}`; await detail(); notice('Fresh vault allocation committed. Verify on Q before funding.'); });
+$('scan').onclick = () => action($('scan'), async () => { if(autoScan) {autoScan=false; await detail(); return;} if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected}); await detail(); });
+$('rescan').onclick = () => action($('rescan'), async () => { if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected,reset:true}); await detail(); });
+$('rename').onclick = () => action($('rename'), async () => { if(!selected || rendered!==selected)return; const label=prompt('Wallet name', $('wallet-name').textContent); if(label===null)return; await api('/api/watch/rename',{wallet_id:selected,label}); await detail(); await refreshList(); });
 refreshList().catch(error=>notice(error.message));
