@@ -279,6 +279,10 @@ async function recoveryStatus() {
   $('discovery-scan-progress').textContent=`${network}: ${status.status} · ${status.completed_wallets||0}/${status.total_wallets||0} wallets this round · ${status.rounds||0} rounds · ${status.body_fetches||0} body fetches. ${status.message||''}`;
   recoveryRunning=!!status.running;
   $('discovery-scan').disabled=recoveryRunning;$('discovery-scan-cancel').disabled=!status.running;
+  // The bulk job does not start the selected wallet's ordinary scan loop.
+  // detail() retains its own selection guard and renders the newly saved UTXOs.
+  if(selected && currentWallet?.network===network) await detail();
+  if(epoch!==recoveryPollEpoch || network!==$('discovery-network').value)return;
   if(status.running)recoveryPoll=setTimeout(()=>recoveryStatus().catch(error=>notice(error.message)),1000);
 }
 $('discovery-scan').onclick=()=>action($('discovery-scan'),async()=>{

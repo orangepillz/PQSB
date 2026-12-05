@@ -66,4 +66,18 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):self.app.route('/api/watch/discovery/scan',{'network':'regtest','extra':1})
         self.assertEqual(self.app.route('/api/watch/discovery/scan/status',{'network':'regtest'})['status'],'idle')
 
+    def test_completed_status_expires_and_tracks_exact_imported_generation_set(self):
+        self.app.start_bulk('regtest');status=self.wait()
+        self.assertEqual(status['status'],'complete')
+        self.assertIn('completed_at',status)
+        with patch('qsb2.coldcard.web.time.time',return_value=status['checked_at']+121):
+            self.assertEqual(self.app.bulk_status('regtest')['status'],'refresh-required')
+        self.store.clear_observation(self.ids[0])
+        self.assertEqual(self.app.bulk_status('regtest')['status'],'refresh-required')
+        self.app.start_bulk('regtest');self.assertEqual(self.wait()['status'],'complete')
+        batches=json.loads((Path(__file__).with_name('public-v2-vectors.json')).read_text())
+        extra=next(b for b in batches if b['network']=='regtest' and b['profile']==80)
+        self.store.import_batch(json.dumps(extra),'New recovery coverage')
+        self.assertEqual(self.app.bulk_status('regtest')['status'],'refresh-required')
+
 if __name__=='__main__':unittest.main()

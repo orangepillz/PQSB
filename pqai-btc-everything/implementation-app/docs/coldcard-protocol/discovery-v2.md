@@ -118,6 +118,14 @@ original public account metadata; the v2 sweep cannot enumerate v1 namespaces.
 
 ## Costs and tests
 
+Core RPC connections are reused within each worker thread, with refreshed cookie
+authentication on every request. Errors close that thread's connection; a later
+explicit call may reconnect, but transaction submission is never automatically
+retried. This avoids exhausting host TCP source ports during broad scans. Aggregate
+completion becomes refresh-required when its covered wallet generations change,
+another recovery wallet is imported, or its oldest observation exceeds 120 seconds.
+The selected wallet's balances and coverage refresh as the bulk job progresses.
+
 A full measured sweep on the development host's actual native MicroPython binary
 with a **512 KiB heap** generated all 3,328 public vaults across 208 intervals in
 **202,220 ms**, producing **35,378,528 bytes** (about 35.4 MB). Public file and

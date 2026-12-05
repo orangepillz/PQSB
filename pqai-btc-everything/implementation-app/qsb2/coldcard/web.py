@@ -3,6 +3,7 @@ import json
 import re
 import secrets
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -107,6 +108,8 @@ class WatchApp:
             finally:
                 with self.scan_lock:
                     self.jobs[wallet_id] = False
+                close = getattr(self.clients[network], 'close', None)
+                if close: close()
         threading.Thread(target=work, daemon=True).start()
         return {'running': True}
 
@@ -114,7 +117,15 @@ class WatchApp:
         if network not in ('main','regtest'): raise ValueError('Unsupported network')
         with self.scan_lock:
             job = self.bulk_jobs.get(network)
-            return dict(job['view']) if job else dict(network=network,running=False,status='idle')
+            if not job: return dict(network=network,running=False,status='idle')
+            view = dict(job['view'])
+            generations = dict(job.get('completed_generations', {}))
+        if view['status'] == 'complete':
+            current = {w['wallet_id']:w['generation'] for w in self.store.wallet_index()
+                       if w['network']==network and w['derivation_version']==2 and w['allocation_disabled']}
+            if current != generations or time.time()-view.get('checked_at',0)>120:
+                view.update(status='refresh-required',message='Previous scan completed; coverage changed or aged. Resume to refresh.')
+        return view
 
     def cancel_bulk(self, network):
         if network not in ('main','regtest'): raise ValueError('Unsupported network')
@@ -165,7 +176,12 @@ class WatchApp:
                             self.sync_requests(wid,self.store.snapshot(wid)['observation'])
                     if result['canceled'] or job['cancel'].is_set():update(status='canceled');break
                     if result['changed_generations']:update(status='changed',message='Imported coverage changed; resume to scan the new range');break
-                    if result['complete']:update(status='complete');break
+                    if result['complete']:
+                        with self.scan_lock:
+                            job['completed_generations']={w:v['generation'] for w,v in result['wallets'].items()}
+                            job['view'].update(status='complete',completed_at=int(time.time()),
+                                checked_at=min(v['checked_at'] for v in result['wallets'].values()))
+                        break
                     if any(v['status'] in ('unavailable','node-syncing') for v in result['wallets'].values()):
                         update(status='unavailable',message='Core history, synchronization or scan budget unavailable; inspect wallet status and retry');break
                     fingerprint=(result['round_start'],tuple((w,v['scanned_height']) for w,v in result['wallets'].items()))
@@ -179,6 +195,8 @@ class WatchApp:
                 with self.scan_lock:
                     job['view']['running']=False
                     for wid in ids:self.jobs[wid]=False
+                close = getattr(self.clients[network], 'close', None)
+                if close: close()
         worker=threading.Thread(target=work,daemon=True)
         try:worker.start()
         except BaseException:

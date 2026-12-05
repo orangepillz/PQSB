@@ -9,6 +9,7 @@ import http.client
 import json
 from pathlib import Path
 import re
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -46,6 +47,14 @@ class CoreRPC:
         self.host = '127.0.0.1' if parsed.hostname == 'localhost' else parsed.hostname
         self.port = parsed.port or 80
         self.network, self.cookie, self.timeout = network, Path(cookie), timeout
+        self._connections = threading.local()
+
+    def close(self):
+        """Close this thread's connection; other scan workers own their sockets."""
+        connection = getattr(self._connections, 'connection', None)
+        if connection is not None:
+            connection.close()
+            self._connections.connection = None
 
     def call(self, method, *params):
         if method not in READ_METHODS:
@@ -72,7 +81,10 @@ class CoreRPC:
         return _hash(self._request('sendrawtransaction', (raw.hex(),)))
 
     def _request(self, method, params):
-        connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        connection = getattr(self._connections, 'connection', None)
+        if connection is None:
+            connection = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+            self._connections.connection = connection
         try:
             # Read each call so a Core restart's rotated cookie is honored. No proxies or redirects.
             with self.cookie.open('rb') as stream:
@@ -93,9 +105,11 @@ class CoreRPC:
                 raise CoreError('Core request failed; verify synchronization and block availability')
             return value['result']
         except (OSError, ValueError, http.client.HTTPException) as exc:
+            self.close()
             raise CoreError('Local Core connection or response unavailable') from None
-        finally:
-            connection.close()
+        except BaseException:
+            self.close()
+            raise
 
 
 def _transaction_bytes(raw):
