@@ -38,12 +38,20 @@ zero. The UID is the full 12-byte identifier. The counter is an unsigned
 32-bit value. Both are public, documented recovery metadata. No truncated UID
 or host-endian encoding is permitted.
 
-Recovery MUST use the original exported tuple, not the restoring device's live
-UID or counter. The pure mathematical derivation also accepts any opaque
+Recovery MUST use the original exported account32, or recompute it from the
+original UID/counter tuple if retained. Never substitute the restoring device's
+live UID or counter. The account32 alone is sufficient public recovery metadata;
+the raw tuple is not a separately required backup. The pure mathematical
+derivation also accepts any opaque
 32-byte account identifier; account provenance and whether it may be allocated
 or signed are checked separately by the device authority layer. This account
 hash is not evidence that a vault was never disclosed. An unverified host claim
 about a UID/counter cannot grant signing authority.
+
+Retain account coordinates in public backups: efficient discovery from only the
+seed is not guaranteed if every coordinate copy is lost. Hashing the tuple does
+not establish unlinkability against someone who knows a UID and searches its
+small counter space; receiving scripts and wallet tags also permit linkage.
 
 Example: UID `000102030405060708090a0b`, counter 7 gives account
 `cec0c23e753d1c6fee7677bbb0b9c7cfca553af3fcfbe9c8050f010b72732eda`.
