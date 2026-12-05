@@ -1953,7 +1953,21 @@ def main():
     ap.add_argument('--self-test', action='store_true')
     ap.add_argument('--legacy-level', default='124', choices=LEVELS['legacy'], help='the self-test\'s Legacy PQSB level')
     ap.add_argument('--segwit-level', default='64', choices=LEVELS['segwit'], help='the self-test\'s SegWit PQSB level')
+    ap.add_argument('--watch-only', action='store_true', help='public-only COLDCARD Q companion mode')
+    ap.add_argument('--watch-db', default=os.path.expanduser('~/.local/share/pqsb/watch-only.sqlite3'))
+    for network in ('main', 'regtest'):
+        ap.add_argument('--core-' + network + '-url')
+        ap.add_argument('--core-' + network + '-cookie')
     a = ap.parse_args()
+    if a.watch_only:
+        if a.self_test:
+            ap.error('--watch-only cannot invoke the secret-generating demo self-test')
+        from qsb2.coldcard.web import serve
+        from qsb2.coldcard.chain import CoreRPC
+        from qsb2.rpc import cookie_path
+        clients = {network: CoreRPC(network, getattr(a, 'core_' + network + '_cookie') or cookie_path(chain=network),
+                                    getattr(a, 'core_' + network + '_url')) for network in ('main', 'regtest')}
+        return serve(a.watch_db, clients, a.port, a.no_browser)
     if a.self_test: sys.exit(self_test(a.legacy_level, a.segwit_level))
     STATE['bitcoin_bin'] = STATE['bitcoin_bin'] or str(saved().get('bitcoin_bin') or '')   # BITCOIN_BIN, or last run's folder
     open_latest()

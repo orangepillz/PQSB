@@ -22,3 +22,11 @@ jobs:
         run: |
           PYTHONPATH=. python -m unittest discover -s tests/coldcard -p 'test_*.py' -v
           python tests/coldcard/vectors.py
+      - name: Install pinned browser test runtime
+        working-directory: pqai-btc-everything/implementation-app/tests/coldcard
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+      - name: Exercise watch-only browser workflow
+        working-directory: pqai-btc-everything/implementation-app
+        run: node tests/coldcard/browser_watch.cjs

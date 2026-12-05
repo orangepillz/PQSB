@@ -16,3 +16,6 @@ __pycache__/
 # the explorer's index, written by python3 -m qsb2 scan
 explorer/index.json
 explorer/.index-*.json
+
+# Optional pinned browser-test dependencies
+tests/coldcard/node_modules/
