@@ -355,11 +355,13 @@ def handler_for(app):
 
         def do_GET(self):
             path = urlsplit(self.path).path
-            if path == '/':
+            if path in ('/', '/hardware'):
                 if not self.authorized(True):
                     return self.send(403, {'error': 'Use the private URL printed by the app'})
-                return self.send(200, (ASSETS / 'watch.html').read_bytes(), 'text/html; charset=utf-8')
-            if path in ('/watch.js', '/watch.css', '/transport.js', '/transport.css',
+                from qsb2.app_shell import render_shell
+                page = render_shell((ASSETS / 'watch.html').read_text(), 'hardware', getattr(app, 'software_token', None), app.token)
+                return self.send(200, page.encode(), 'text/html; charset=utf-8')
+            if path in ('/watch.js', '/watch.css', '/app.css', '/transport.js', '/transport.css',
                         '/vendor/transport-primitives.js', '/vendor/qr-scanner.min.js',
                         '/vendor/qr-scanner-worker.min.js', '/vendor/qr-scanner-worker-code.js'):
                 # Static assets contain no credentials or wallet records.
@@ -418,7 +420,7 @@ def serve(db, clients, port=0, no_browser=False, *, verifier_path=None):
     app = WatchApp(Store(db), clients, verifier=ConsensusVerifier(verifier_path) if verifier_path else None)
     server = ThreadingHTTPServer(('127.0.0.1', port), handler_for(app))
     url = f'http://127.0.0.1:{server.server_address[1]}/?t={app.token}'
-    print(f'PQSB COLDCARD Q watch-only: {url}\nKeep this local access URL private. Ctrl-C stops the app.', flush=True)
+    print(f'PQSB hardware wallet: {url}\nKeep this local access URL private. Ctrl-C stops the app.', flush=True)
     if not no_browser:
         webbrowser.open(url)
     try:

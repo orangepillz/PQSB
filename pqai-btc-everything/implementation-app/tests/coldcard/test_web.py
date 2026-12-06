@@ -131,7 +131,7 @@ class WatchHTTPTests(unittest.TestCase):
 
     def test_static_assets_have_restrictive_csp_and_no_wallet_data(self):
         self.imported()
-        for path, kind in ((f'/?t={self.app.token}', 'text/html'), ('/watch.js', 'text/javascript'), ('/watch.css', 'text/css')):
+        for path, kind in ((f'/?t={self.app.token}', 'text/html'), ('/watch.js', 'text/javascript'), ('/watch.css', 'text/css'), ('/app.css', 'text/css')):
             status, headers, raw = self.request(path, headers={'X-Token': ''})
             self.assertEqual(status, 200)
             self.assertTrue(headers['Content-Type'].startswith(kind))
@@ -142,28 +142,33 @@ class WatchHTTPTests(unittest.TestCase):
             self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
             self.assertNotIn('unsafe-inline', headers['Content-Security-Policy'])
             self.assertNotIn(self.fixture['wallet_id'].encode(), raw)
-            self.assertNotIn(self.app.token.encode(), raw)
+            if kind != 'text/html':
+                self.assertNotIn(self.app.token.encode(), raw)
+            else:
+                # Authenticated HTML includes private mode-navigation URLs.
+                self.assertIn(b'aria-label="Wallet mode"', raw)
         self.assertEqual(self.request('/watch.js', headers={'Host': 'evil.example'})[0], 403)
 
 
 class WatchLaunchTests(unittest.TestCase):
-    def test_main_branches_before_any_demo_state_or_subprocess(self):
+    def test_main_does_not_load_demo_state_or_start_solver(self):
         with ExitStack() as guards:
+            directory = guards.enter_context(tempfile.TemporaryDirectory())
             blocked = [guards.enter_context(patch(name, side_effect=AssertionError(name))) for name in FORBIDDEN]
             spec = importlib.util.spec_from_file_location('pqsb_app_watch_launch_test', ROOT / 'tools' / 'pqsb_app.py')
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            for name in ('open_latest', 'saved', 'state', 'self_test', 'run_job', 'ThreadingHTTPServer'):
+            for name in ('open_latest', 'saved', 'state', 'self_test', 'run_job'):
                 blocked.append(guards.enter_context(patch.object(module, name, side_effect=AssertionError(name))))
-            serve = guards.enter_context(patch('qsb2.coldcard.web.serve', return_value='watch-started'))
-            guards.enter_context(patch('sys.argv', ['pqsb_app.py', '--watch-only', '--watch-db', '/public/test.sqlite', '--no-browser']))
-            self.assertEqual(module.main(), 'watch-started')
-            args = serve.call_args.args
-            self.assertEqual(args[0], '/public/test.sqlite')
-            self.assertEqual(set(args[1]), {'main', 'regtest'})
-            self.assertEqual(args[2:], (0, True))
+            server = guards.enter_context(patch.object(module, 'ThreadingHTTPServer'))
+            server.return_value.server_address = ('127.0.0.1', 12345)
+            guards.enter_context(patch('sys.argv', ['pqsb_app.py', '--watch-only', '--watch-db', str(Path(directory)/'test.sqlite'), '--no-browser']))
+            module.main()
+            server.return_value.serve_forever.assert_called_once()
+            server.return_value.server_close.assert_called_once()
             for guard in blocked:
                 guard.assert_not_called()
+
 
 
 if __name__ == '__main__':
