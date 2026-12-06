@@ -51,7 +51,7 @@ whether the vault may enter a new authorization.
 
 ## Proprietary namespace and fields
 
-Keys use standard proprietary encoding: `fc || CompactSize(13) ||
+Keys use standard proprietary encoding: `fc || CompactSize(4) ||
 ASCII("PQSB") || CompactSize(subtype)`. No extra key data is allowed
 for these protocol-1 fields. Other namespaces and unrecognized generic records
 are preserved byte for byte. Unknown subtypes **inside this namespace** are
