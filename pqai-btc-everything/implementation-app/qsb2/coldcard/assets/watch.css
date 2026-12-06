@@ -1,8 +1,6 @@
 /* Hardware-wallet layout; colors, typography and controls come from app.css. */
-.wallet-layout { display:grid; grid-template-columns:280px minmax(0,1fr); gap:16px; align-items:start; }
-.wallet-layout aside, .wallet-layout article { min-width:0; }
-.wallet-layout aside { display:grid; gap:16px; }
-.wallet-layout aside > h2 { margin-bottom:-8px; }
+.wallet-layout { display:block; }
+.wallet-layout article { min-width:0; }
 .wallet-layout section, #empty { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; margin:0 0 16px; }
 .wallet-layout section h3:first-child { margin-top:0; }
 .wallet-layout label { margin:12px 0; }
@@ -43,5 +41,30 @@
 .hardware summary { cursor:pointer; }
 .hardware .views a { padding:8px 16px; color:var(--muted); text-decoration:none; }
 .hardware .views a:hover { color:var(--ink); }
-@media(max-width:850px) { .wallet-layout { grid-template-columns:1fr; } .wallet-layout aside { grid-template-columns:repeat(2,minmax(0,1fr)); } .wallet-layout aside > h2,.wallet-layout aside > #wallets { grid-column:1/-1; } }
-@media(max-width:600px) { .wallet-layout aside,.balances,.form-grid { grid-template-columns:1fr; } .wallet-layout section,#empty { padding:16px; } .actions button { max-width:100%; overflow-wrap:anywhere; } }
+@media(max-width:600px) { .balances,.form-grid { grid-template-columns:1fr; } .wallet-layout section,#empty { padding:16px; } .actions button { max-width:100%; overflow-wrap:anywhere; } }
+/* Guided setup and a full-width wallet dashboard. */
+.hardware [hidden] { display:none !important; }
+.wallet-layout #onboarding { padding:28px; }
+.setup-card { max-width:960px; margin:0 auto 24px !important; }
+.eyebrow { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px; }
+.setup-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:24px; }
+.hardware .setup-choice { display:flex; flex-direction:column; gap:12px; padding:20px; text-align:left; background:var(--surface); color:var(--ink); border-color:var(--line-strong); margin:0; min-height:220px; }
+.setup-choice strong { font-size:18px; font-weight:500; }
+.setup-choice span { font-size:14px; color:var(--muted); font-weight:400; }
+.setup-choice b { margin-top:auto; font-weight:500; }
+.hardware .setup-choice:hover { background:var(--tint); }
+#setup-work { margin-top:24px; }
+.wallet-layout #setup-work > section { border:0; padding:20px 0 0; margin-bottom:0; }
+#setup-work input[type=file] { padding:16px; border-style:dashed; }
+#setup-work #label { max-width:480px; }
+.setup-steps { padding-left:24px; color:var(--muted); }
+.setup-steps li { padding:5px 0; }
+.setup-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 20px; }
+#setup-discover-panel > label { max-width:100%; }
+#wallet-switcher #wallets { display:flex; flex-wrap:wrap; gap:10px; }
+#wallet-switcher .wallet { width:auto; flex:0 1 330px; margin:0; }
+#wallet-switcher .heading .actions { margin:0; }
+#wallet-switcher .heading { margin-bottom:16px; }
+#empty { border:0; background:transparent; padding:0; margin:0; }
+.coverage-details { color:var(--muted); }
+@media(max-width:650px) { .setup-choices,.setup-grid { grid-template-columns:1fr; } .hardware .setup-choice { min-height:0; } .wallet-layout #onboarding { padding:20px; } .heading { flex-wrap:wrap; } }

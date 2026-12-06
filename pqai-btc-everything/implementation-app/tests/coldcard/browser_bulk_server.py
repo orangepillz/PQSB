@@ -10,9 +10,9 @@ class SlowCore(FakeCore):
     network='regtest'
     def call(self,*args):time.sleep(.01);return super().call(*args)
 store=Store(sys.argv[1])
-for batch in json.loads(Path(__file__).with_name('public-v2-vectors.json').read_text()):
+for batch in json.loads(Path(__file__).with_name('public-v1-vectors.json').read_text()):
     if batch['network']=='regtest' and batch['construction']=='segwit-pins' and batch['profile'] in (64,72):
-        store.import_batch(json.dumps(batch),'Public recovery '+str(batch['profile']))
+        store.import_batch(json.dumps(batch),'Public recovery '+str(batch['profile']),recovery=True)
 core=SlowCore()
 for _ in range(24):core.block()
 app=WatchApp(store,{'regtest':core})

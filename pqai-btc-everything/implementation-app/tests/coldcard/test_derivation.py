@@ -22,18 +22,15 @@ class DerivationTest(unittest.TestCase):
         self.assertEqual(vectors.bip39_seed(passphrase='é'), vectors.bip39_seed(passphrase='e\u0301'))
         self.assertNotEqual(self.seed, vectors.bip39_seed(passphrase=''))
 
-    def test_account_namespace_and_recovery_metadata(self):
-        account = derive.account_id(bytes(range(12)), 7)
-        self.assertEqual(account.hex(), 'cec0c23e753d1c6fee7677bbb0b9c7cfca553af3fcfbe9c8050f010b72732eda')
-        self.assertNotEqual(account, derive.account_id(bytes(range(12)), 8))
-        self.assertNotEqual(account, derive.account_id(bytes(12), 7))
-        for uid, counter in ((bytes(11), 7), (bytes(13), 7), (bytes(12), -1),
-                             (bytes(12), 1 << 32), (bytes(12), True)):
-            with self.assertRaises(ValueError):
-                derive.account_id(uid, counter)
-        # Math permits an opaque recovery account without reading live hardware.
-        recovered = derive.derive(self.seed, replace(self.coord, account=account))
-        self.assertEqual(recovered, derive.derive(self.seed, replace(self.coord, account=account)))
+    def test_canonical_enumerable_account(self):
+        for account in (bytes(32), bytes(28)+(7).to_bytes(4,'big')):
+            c=replace(self.coord,account=account)
+            self.assertEqual(derive.derive(self.seed,c),derive.derive(self.seed,c))
+        for account in (bytes(31), bytes(33), b'\1'+bytes(31)):
+            with self.assertRaises(ValueError):replace(self.coord,account=account).encode()
+        for version in (0,2,True):
+            with self.assertRaises(ValueError):replace(self.coord,version=version).encode()
+        self.assertFalse(hasattr(derive,'account_id'))
 
     def test_all_reference_constructions_and_golden_vectors(self):
         from qsb2 import p2wsh_pins, legacy_four
@@ -48,7 +45,7 @@ class DerivationTest(unittest.TestCase):
         original = derive.derive(self.seed, self.coord)
         self.assertEqual(original, derive.derive(self.seed, self.coord))
         alternatives = [replace(self.coord, network='main'), replace(self.coord, profile=88),
-                        replace(self.coord, account=b'\x01' + bytes(31)), replace(self.coord, role='change'),
+                        replace(self.coord, account=bytes(31) + b'\x01'), replace(self.coord, role='change'),
                         replace(self.coord, index=1), replace(self.coord, construction='legacy', profile=124)]
         keys = {original['cosigner']}
         scripts = {vectors.reference_lock(original).script}
@@ -69,7 +66,7 @@ class DerivationTest(unittest.TestCase):
         for seed in (vectors.bip39_seed(passphrase=''), bytes(range(64))):
             self.assertNotEqual(tag, derive.wallet_tag(seed, self.coord))
         for coord in (replace(self.coord, network='main'), replace(self.coord, profile=88),
-                      replace(self.coord, account=b'\x01' * 32)):
+                      replace(self.coord, account=bytes(31)+b'\x01')):
             self.assertNotEqual(tag, derive.wallet_tag(self.seed, coord))
         for bad in (b'', bytearray(64)):
             with self.assertRaises(ValueError):

@@ -10,6 +10,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)});
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url);
   await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.includes('idle'));
+  await page.locator('#add-wallet').click();await page.locator('#setup-discover').click();
   await page.locator('#discovery-scan').click();await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.includes('scanning'));
   assert(await page.locator('#discovery-scan').isDisabled());
   await page.locator('#discovery-scan-cancel').click();
@@ -24,6 +25,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const wallets=await page.evaluate(()=>api('/api/watch/wallets'));
   assert(wallets.wallets.every(w=>w.discovery.complete_history&&w.observation.scanned_height===24));
   await page.reload();await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.includes('complete'));
+  await page.locator('#add-wallet').click();await page.locator('#setup-discover').click();
   await page.locator('#discovery-network').selectOption('main');
   await page.waitForFunction(()=>document.getElementById('discovery-scan-progress').textContent.startsWith('main: idle'));
   await page.locator('#discovery-scan').click();await page.waitForFunction(()=>document.getElementById('notice').textContent.includes('No local Core'));

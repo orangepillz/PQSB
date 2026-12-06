@@ -12,9 +12,8 @@ ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 SHORT_R = 0x3B78CE563F89A0ED9414F5AA28AD0D96D6795F9C63
 
 MAX_ATTEMPTS = 65536
-ROOT_DOMAIN = b'COLDCARD-PQSB/ROOT\x00'
-STREAM_DOMAIN = b'COLDCARD-PQSB/STREAM\x00'
-ACCOUNT_DOMAIN = b'COLDCARD-PQSB/ACCOUNT\x00'
+ROOT_DOMAIN = b'PQSB/ROOT\x00'
+STREAM_DOMAIN = b'PQSB/STREAM\x00'
 
 
 def uint(value, width):
@@ -22,12 +21,6 @@ def uint(value, width):
         raise ValueError('coordinate integer outside bounds')
     return value.to_bytes(width, 'big')
 
-
-def account_id(device_uid, counter):
-    """Recoverable public namespace; authorization must verify origin separately."""
-    if type(device_uid) is not bytes or len(device_uid) != 12:
-        raise ValueError('device UID must be exactly 12 public bytes')
-    return hashlib.sha256(ACCOUNT_DOMAIN + uint(VERSION, 2) + device_uid + uint(counter, 4)).digest()
 
 
 @dataclass(frozen=True)
@@ -41,7 +34,7 @@ class Coordinates:
     version: int = VERSION
 
     def encode(self):
-        if type(self.version) is not int or self.version not in (1, 2):
+        if type(self.version) is not int or self.version != 1:
             raise ValueError('unsupported derivation version')
         if self.network not in NETWORKS or self.construction not in CONSTRUCTIONS or self.role not in ROLES:
             raise ValueError('unsupported coordinate enum')
@@ -49,9 +42,9 @@ class Coordinates:
         if type(self.profile) is not int or self.profile not in profiles:
             raise ValueError('unsupported profile')
         if type(self.account) is not bytes or len(self.account) != 32:
-            raise ValueError('account must be opaque public 32 bytes')
-        if self.version == 2 and self.account[:28] != bytes(28):
-            raise ValueError('noncanonical v2 account index')
+            raise ValueError('account must be canonical public account bytes')
+        if self.account[:28] != bytes(28):
+            raise ValueError('noncanonical account index')
         return (uint(self.version, 2) + uint(NETWORKS[self.network], 1)
                 + uint(CONSTRUCTIONS[self.construction], 1) + uint(self.profile, 2)
                 + self.account + uint(ROLES[self.role], 1) + uint(self.index, 8))
@@ -134,7 +127,7 @@ def wallet_tag(binary_seed, coordinates):
         raise ValueError('requires the 64-byte BIP39 binary seed')
     context = coordinates.encode()[:38]
     root = hmac.digest(binary_seed, ROOT_DOMAIN + uint(coordinates.version, 2), 'sha512')
-    return hmac.digest(root, b'COLDCARD-PQSB/WALLET-TAG\x00' + context, 'sha512')[:32]
+    return hmac.digest(root, b'PQSB/WALLET-TAG\x00' + context, 'sha512')[:32]
 
 
 def derive(binary_seed, coordinates):

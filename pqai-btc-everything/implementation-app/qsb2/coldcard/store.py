@@ -8,7 +8,7 @@ import sqlite3
 
 from . import public
 
-BACKUP_FORMAT = 'coldcard-pqsb-watch-backup'
+BACKUP_FORMAT = 'pqsb-watch-backup'
 MAX_BACKUP_BYTES = 32 * 1024 * 1024
 _META = ('version', 'derivation_version', 'network', 'construction', 'profile',
          'account', 'wallet_tag', 'wallet_id')
@@ -44,8 +44,7 @@ CREATE TABLE IF NOT EXISTS fundings (
 
 
 def _account_namespace(batch):
-    # Preserve v1 database keys; enumerable v2 coordinates are a distinct domain.
-    return 'v2:' + batch['wallet_id'] if batch['derivation_version'] == 2 else batch['account']
+    return 'pqsb:' + batch['wallet_id']
 
 
 def _json(value):
@@ -94,15 +93,12 @@ class Store:
             os.close(fd)
         with self._db(write=True) as db:
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3):
+            if version not in (0,1):
                 raise ValueError('unsupported watch database version')
             for statement in _SCHEMA.split(';'):
                 if statement.strip():
                     db.execute(statement)
-            if version < 3:
-                for cached in db.execute('SELECT wallet,body FROM observations').fetchall():
-                    self._remember_funding(db,cached['wallet'],json.loads(cached['body']))
-            db.execute('PRAGMA user_version=3')
+            db.execute('PRAGMA user_version=1')
 
     @contextmanager
     def _db(self, write=False):
@@ -141,10 +137,9 @@ class Store:
         result['observation'] = json.loads(observed[0]) if observed else None
         from .chain import effective_view
         result['observation_view'] = effective_view(result['observation'])
-        result['discovery_only'] = result['derivation_version'] == 2 and result['allocation_disabled']
-        if result['derivation_version'] == 2:
-            from .discovery import coverage
-            result['discovery'] = coverage(result)
+        result['discovery_only'] = result['allocation_disabled']
+        from .discovery import coverage
+        result['discovery'] = coverage(result)
         return result
 
     def wallets(self):
@@ -187,7 +182,7 @@ class Store:
             db.execute('INSERT INTO wallets(id,metadata,label,account) VALUES(?,?,?,?)', (wallet_id, metadata, label, account_key))
             for role in ('receive', 'change'):
                 db.execute('INSERT INTO floors VALUES(?,?,?)', (wallet_id, role, '0'))
-        if batch['derivation_version'] == 2 and (recovery or batch['purpose'] == 'discovery'):
+        if (recovery or batch['purpose'] == 'discovery'):
             db.execute('INSERT OR IGNORE INTO blocked_accounts VALUES(?)', (account_key,))
             db.execute("UPDATE vaults SET state='quarantined' WHERE wallet=? AND state='available'",(wallet_id,))
         disabled = db.execute('SELECT 1 FROM blocked_accounts WHERE account=?', (account_key,)).fetchone() is not None
@@ -571,7 +566,7 @@ class Store:
                         original_hex=bytes(r['original']).hex(),state=r['state'],result_raw_hex=bytes(r['result_raw']).hex() if r['result_raw'] is not None else None,
                         result_psbt_hex=bytes(r['result_psbt']).hex() if r['result_psbt'] is not None else None)
                         for r in db.execute(f'SELECT * FROM {table} WHERE wallet=? ORDER BY request',(wid,))]
-            raw = _json(dict(format=BACKUP_FORMAT, version=2, wallets=wallets)).encode()
+            raw = _json(dict(format=BACKUP_FORMAT, version=1, wallets=wallets)).encode()
         if len(raw) > MAX_BACKUP_BYTES:
             raise ValueError('backup exceeds 32 MiB')
         return raw
@@ -587,14 +582,12 @@ class Store:
         except (UnicodeError, RecursionError) as exc:
             raise ValueError('invalid backup encoding or nesting') from exc
         _exact(data, ('format', 'version', 'wallets'))
-        if data['format'] != BACKUP_FORMAT or type(data['version']) is not int or data['version'] not in (1,2) or type(data['wallets']) is not list:
+        if data['format'] != BACKUP_FORMAT or type(data['version']) is not int or data['version'] != 1 or type(data['wallets']) is not list:
             raise ValueError('unsupported public backup')
         seen = set()
         # Validate all public batches before opening the mutation transaction.
         for entry in data['wallets']:
-            _exact(entry, ('wallet_id', 'label', 'batches', 'floors', 'retired', 'allocations') + (('payments','fundings') if data['version']==2 else ()))
-            if data['version']==1:
-                entry.update(payments=[],fundings=[])
+            _exact(entry, ('wallet_id', 'label', 'batches', 'floors', 'retired', 'allocations') + ('payments','fundings'))
             for table in ('payments','fundings'):
                 if type(entry[table]) is not list: raise ValueError('invalid backup requests')
                 for request in entry[table]:

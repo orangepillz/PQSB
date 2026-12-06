@@ -20,16 +20,45 @@ async function action(button, work) {
   button.disabled = true; button.dataset.busy='1';
   try { await work(); } catch (error) { notice(error.message); } finally { delete button.dataset.busy; button.disabled = false; applyGates(); }
 }
+let setupStep = null, walletCount = 0, setupRequested = false;
+function openSetup(step = null) {
+  stopTransfers(); setupRequested = true; setupStep = step;
+  $('onboarding').hidden = false;
+  $('setup-choices').hidden = step !== null;
+  $('setup-work').hidden = step === null;
+  $('empty').hidden = step !== null;
+  $('setup-close').hidden = walletCount === 0;
+  $('detail').hidden = true;
+  for (const name of ['connect', 'restore', 'discover']) $('setup-'+name+'-panel').hidden = step !== name;
+  $('setup-title').textContent = step === null ? 'Connect your public wallet' : ({connect:'Connect your hardware wallet',restore:'Restore your public wallets',discover:'Discover your existing wallet'})[step];
+  $('setup-title').focus({preventScroll:true});
+}
+function finishSetup() {
+  if (!walletCount || !currentWallet) return;
+  discoveryCancelled = true; stopTransfers(); setupRequested = false; setupStep = null;
+  $('onboarding').hidden = true;
+  $('wallet-switcher').hidden = false;
+  $('detail').hidden = rendered !== selected;
+}
+for (const step of ['connect','restore','discover']) $('setup-'+step).onclick = () => openSetup(step);
+$('setup-back').onclick = () => {discoveryCancelled = true; openSetup();};
+$('setup-close').onclick = finishSetup;
+$('add-wallet').onclick = () => openSetup();
+$('replenish-wallet').onclick = () => openSetup('connect');
 async function refreshList() {
   const state = await api('/api/watch/wallets');
+  walletCount = state.wallets.length;
+  $('wallet-switcher').hidden = walletCount === 0;
+  $('setup-close').hidden = walletCount === 0;
   $('wallets').replaceChildren();
   for (const wallet of state.wallets) {
-    const button = document.createElement('button'); button.className = 'wallet' + (wallet.wallet_id === selected ? ' active' : '');
+    const button = document.createElement('button'); button.dataset.walletId=wallet.wallet_id; button.className = 'wallet' + (wallet.wallet_id === selected ? ' active' : '');
     const name = document.createElement('span'); name.textContent = wallet.label;
-    const meta = document.createElement('small'); meta.textContent = `${wallet.network} · ${wallet.construction} · v${wallet.derivation_version} · ${wallet.derivation_version===1?'recovery metadata required':'seed-only public discovery'}`;
-    button.append(name, meta); button.onclick = () => action(button, () => choose(wallet.wallet_id)); $('wallets').append(button);
+    const meta = document.createElement('small'); meta.textContent = `${wallet.network} · ${wallet.construction} · seed-only public discovery`;
+    button.append(name, meta); button.onclick = () => action(button, async () => {setupRequested = false; await choose(wallet.wallet_id); finishSetup();}); $('wallets').append(button);
   }
   if (!selected && state.wallets.length) await choose(state.wallets[0].wallet_id);
+  if (walletCount && !setupRequested) finishSetup();
 }
 function rows(target, values) {
   $(target).replaceChildren();
@@ -40,18 +69,20 @@ async function choose(id) {
   rendered = null; $('detail').hidden = true;
   for(const key of ['receive','scan','rescan','rename']) $(key).disabled = true;
   selected = id; await detail();
+  if (walletCount && !setupRequested) finishSetup();
 }
 async function detail() {
   const id = selected; if (!id) return;
   const wallet = await api('/api/watch/wallet', {wallet_id:id}); if (selected !== id) return;
   currentWallet = wallet;
   rendered = id;
+  for(const button of $('wallets').querySelectorAll('button')) button.classList.toggle('active',button.dataset.walletId===id);
   for(const key of ['receive','scan','rescan','rename']) $(key).disabled = false;
-  $('empty').hidden = true; $('detail').hidden = false; $('wallet-name').textContent = wallet.label;
+  $('empty').hidden = true; $('detail').hidden = setupRequested; $('wallet-name').textContent = wallet.label;
   $('network').textContent = wallet.network; $('identity').textContent = `Wallet ID ${wallet.wallet_id}`;
-  $('profile').textContent = `v${wallet.derivation_version} · ${wallet.construction} · profile ${wallet.profile} (classical forgery-work label, not guaranteed quantum security)`;
+  $('profile').textContent = `${wallet.construction} · profile ${wallet.profile} (classical forgery-work label, not guaranteed quantum security)`;
   $('recovery').hidden = !wallet.allocation_disabled;
-  $('discovery-coverage').textContent=wallet.discovery ? JSON.stringify(wallet.discovery,null,2) : 'v1 metadata-dependent recovery: retain the original public account metadata. Seed-only enumeration is unavailable; trusted one-time history remains required to sign.';
+  $('discovery-coverage').textContent=JSON.stringify(wallet.discovery,null,2);
   $('with-change').disabled=wallet.discovery_only;
   if(wallet.discovery_only)$('with-change').checked=false;
   $('recovery').textContent = wallet.discovery_only ? 'Discovery only: keys and funds can be located, but trusted one-time history is still required on your device. No fresh receive/change allocation. Sweep PSBT preparation grants no authority.' : 'Restored account: fresh allocation is disabled. Fresh allocation requires a device with trusted signing history; old vaults remain visible for history.';
@@ -73,9 +104,9 @@ async function detail() {
   else { autoScan = false; $('scan').textContent = 'Refresh / continue scan'; }
 }
 async function fileText(id, maximum) { const file=$(id).files[0]; if (!file) throw new Error('Choose a JSON file first.'); if (file.size>maximum) throw new Error('File exceeds the public import limit.'); return file.text(); }
-$('import').onclick = () => action($('import'), async () => { const batch=await fileText('import-file',2097152); const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Hardware wallet'}); await choose(wallet.wallet_id); await refreshList(); notice('Public batch imported. Verify receiving information on your device.'); });
-$('restore').onclick = () => action($('restore'), async () => { const backup=await fileText('restore-file',33554432); await api('/api/watch/restore',{backup}); await refreshList(); if(selected) await detail(); notice('Public backup restored with allocation quarantine.'); });
-$('backup').onclick = () => action($('backup'), async () => { const response=await fetch('/api/watch/backup',{headers:{'X-Token':token},cache:'no-store'}); if(!response.ok) throw new Error('Public backup download failed.'); const blob=await response.blob(); if(blob.size>33554432) throw new Error('Public backup exceeds restore limit.'); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='pqsb-public-wallet-backup.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); notice('Public backup downloaded. Keep account coordinates for recovery.'); });
+$('import').onclick = () => action($('import'), async () => { const batch=await fileText('import-file',2097152); const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Hardware wallet'}); await choose(wallet.wallet_id); await refreshList(); finishSetup(); notice('Public batch imported. Verify receiving information on your device.'); });
+$('restore').onclick = () => action($('restore'), async () => { const backup=await fileText('restore-file',33554432); await api('/api/watch/restore',{backup}); await refreshList(); if(selected) await detail(); finishSetup(); notice('Public backup restored with allocation quarantine.'); });
+$('backup').onclick = () => action($('backup'), async () => { const response=await fetch('/api/watch/backup',{headers:{'X-Token':token},cache:'no-store'}); if(!response.ok) throw new Error('Public backup download failed.'); const blob=await response.blob(); if(blob.size>33554432) throw new Error('Public backup exceeds restore limit.'); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='pqsb-public-wallet-backup.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); notice('Public backup downloaded. Keep it to preserve your labels and history.'); });
 $('receive').onclick = () => action($('receive'), async () => { const id=selected; if(!id || rendered!==id) return; const key=`pqsb-allocation-${id}`; let request=sessionStorage.getItem(key); if(!request) {request=crypto.randomUUID(); sessionStorage.setItem(key,request);} const result=await api('/api/watch/allocate',{wallet_id:id,role:'receive',request_id:request}); sessionStorage.removeItem(key); if(selected !== id || rendered !== id) {notice('Allocation committed for the previously selected wallet.'); return;} $('received').textContent=`Receive vault ${result.index}\n${result.address || 'Legacy bare script (nonstandard miner submission):\n'+result.script_pubkey}`; await detail(); notice('Fresh vault allocation committed. Verify on your device before funding.'); });
 $('scan').onclick = () => action($('scan'), async () => { if(autoScan) {autoScan=false; await detail(); return;} if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected}); await detail(); });
 $('rescan').onclick = () => action($('rescan'), async () => { if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected,reset:true}); await detail(); });
@@ -204,7 +235,7 @@ $('camera-cancel').onclick=()=>{stopTransfers();notice('Scan cancelled. Any devi
 $('import-qr').onclick=()=>action($('import-qr'),()=>scanBBQr(['J'],'Scan device public wallet export',async r=>{
   const batch=new TextDecoder('utf-8',{fatal:true}).decode(r.bytes);
   const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Hardware wallet'});
-  await choose(wallet.wallet_id);await refreshList();notice('Public wallet BBQr imported. Compare its identity on your device.');
+  await choose(wallet.wallet_id);await refreshList();finishSetup();notice('Public wallet BBQr imported. Compare its identity on your device.');
 }));
 $('prepare-payment').onclick=()=>action($('prepare-payment'),async()=>{
   if(rendered!==selected)return;const id=selected;

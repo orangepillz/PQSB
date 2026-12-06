@@ -25,7 +25,7 @@ class WireTests(unittest.TestCase):
         raw = obj.serialize()
         self.assertEqual(PSBT.parse(raw), obj)
         self.assertEqual(PSBT.parse(raw).serialize(), raw)
-        self.assertEqual(proprietary_parts(proprietary(300)), (b'COLDCARD-PQSB', 300, b''))
+        self.assertEqual(proprietary_parts(proprietary(300)), (b'PQSB', 300, b''))
 
     def test_duplicate_keys_every_scope(self):
         from qsb2.coldcard.psbt import MAGIC, write_map

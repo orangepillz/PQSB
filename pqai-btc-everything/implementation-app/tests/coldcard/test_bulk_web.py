@@ -14,8 +14,8 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name)/'public.sqlite';self.store=Store(self.path)
-        batches=json.loads((Path(__file__).with_name('public-v2-vectors.json')).read_text())
-        self.ids=[self.store.import_batch(json.dumps(b),'Recovery')['wallet_id'] for b in batches
+        batches=json.loads((Path(__file__).with_name('public-v1-vectors.json')).read_text())
+        self.ids=[self.store.import_batch(json.dumps(b),'Recovery',recovery=True)['wallet_id'] for b in batches
                   if b['network']=='regtest' and b['construction']=='segwit-pins' and b['profile'] in (64,72)]
         self.core=FakeCore();self.core.network='regtest'
         self.app=WatchApp(self.store,{'regtest':self.core})
@@ -75,9 +75,9 @@ class Tests(unittest.TestCase):
         self.store.clear_observation(self.ids[0])
         self.assertEqual(self.app.bulk_status('regtest')['status'],'refresh-required')
         self.app.start_bulk('regtest');self.assertEqual(self.wait()['status'],'complete')
-        batches=json.loads((Path(__file__).with_name('public-v2-vectors.json')).read_text())
+        batches=json.loads((Path(__file__).with_name('public-v1-vectors.json')).read_text())
         extra=next(b for b in batches if b['network']=='regtest' and b['profile']==80)
-        self.store.import_batch(json.dumps(extra),'New recovery coverage')
+        self.store.import_batch(json.dumps(extra),'New recovery coverage',recovery=True)
         self.assertEqual(self.app.bulk_status('regtest')['status'],'refresh-required')
 
 if __name__=='__main__':unittest.main()
