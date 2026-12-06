@@ -9,7 +9,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(logs)),15000);server.stdout.on('data',b=>{logs+=b;const m=logs.match(/http:\/\/127\.0\.0\.1:\d+\/\?t=[A-Za-z0-9_-]+/);if(m){clearTimeout(timer);resolve(m[0]);}});server.on('exit',code=>{clearTimeout(timer);reject(Error('server '+code+' '+logs));});});
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||(process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':undefined)});
   const page=await browser.newPage();page.on('pageerror',e=>errors.push(e.message));await page.goto(url);
-  await page.locator('#setup-discover').click();
+  await page.locator('#setup-connect').click();await page.locator('#setup-discover').click();
   await page.locator('#discovery-plan').click();await page.waitForFunction(()=>document.querySelectorAll('#discovery-requests option').length===26);
   await page.locator('.discovery-range summary').click();
   await page.locator('#discovery-accounts').fill('8');await page.locator('#discovery-count').fill('16');await page.locator('#discovery-plan').click();
@@ -40,7 +40,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await page.reload();await page.locator('#wallet-name').waitFor();assert(await page.locator('#receive').isDisabled());
   assert((await page.locator('#profile').innerText()).includes('segwit-pins'));
   assert((await page.locator('#wallets').innerText()).includes('seed-only public discovery'));
-  await page.locator('#add-wallet').click();await page.locator('#setup-discover').click();
+  await page.locator('#add-wallet').click();await page.locator('#setup-connect').click();await page.locator('#setup-discover').click();
   let release,entered;const arrived=new Promise(r=>entered=r),held=new Promise(r=>release=r);
   await page.route('**/api/watch/discovery/import',async route=>{entered();await held;await route.continue();});
   await page.locator('#discovery-file').setInputFiles({name:'cancel.ndjson',mimeType:'application/x-ndjson',buffer:Buffer.from(raw)});

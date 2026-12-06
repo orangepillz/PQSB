@@ -26,6 +26,7 @@ function openSetup(step = null) {
   $('onboarding').hidden = false;
   $('setup-choices').hidden = step !== null;
   $('setup-work').hidden = step === null;
+  $('setup-back').textContent = step === 'discover' ? '← Back to connecting your wallet' : '← Other setup options';
   $('empty').hidden = step !== null;
   $('setup-close').hidden = walletCount === 0;
   $('detail').hidden = true;
@@ -41,7 +42,7 @@ function finishSetup() {
   $('detail').hidden = rendered !== selected;
 }
 for (const step of ['connect','restore','discover']) $('setup-'+step).onclick = () => openSetup(step);
-$('setup-back').onclick = () => {discoveryCancelled = true; openSetup();};
+$('setup-back').onclick = () => {discoveryCancelled = true; openSetup(setupStep === 'discover' ? 'connect' : null);};
 $('setup-close').onclick = finishSetup;
 $('add-wallet').onclick = () => openSetup();
 $('replenish-wallet').onclick = () => openSetup('connect');

@@ -18,14 +18,15 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   const batch=JSON.parse(await fs.readFile(path.join(__dirname,'public-v1-vectors.json'))).find(b=>b.network==='regtest'&&b.construction==='segwit-pins'&&b.profile===64);
   assert(await page.locator('#setup-choices').isVisible());
   assert(await page.locator('#setup-work').isHidden());
+  assert(await page.locator('#setup-discover').isHidden());
   for (const width of [1440,390]) {
    await page.setViewportSize({width,height:1000});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'onboarding fits mobile');
    if(process.env.MODES_SCREENSHOT_DIR){await fs.mkdir(process.env.MODES_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.MODES_SCREENSHOT_DIR,`onboarding-${width}.png`),fullPage:true});}
   }
   await page.locator('#setup-restore').click();assert(await page.locator('#restore-file').isVisible());
-  await page.locator('#setup-back').click();await page.locator('#setup-discover').click();assert(await page.locator('#discovery-plan').isVisible());
-  await page.locator('#setup-back').click();await page.locator('#setup-connect').click();
+  await page.locator('#setup-back').click();await page.locator('#setup-connect').click();await page.locator('#setup-discover').click();assert(await page.locator('#discovery-plan').isVisible());
+  await page.locator('#setup-back').click();assert(await page.locator('#setup-connect-panel').isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'connect step fits mobile');
   if(process.env.MODES_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.MODES_SCREENSHOT_DIR,'onboarding-connect-390.png'),fullPage:true});
   await page.locator('#label').fill('My hardware wallet');
