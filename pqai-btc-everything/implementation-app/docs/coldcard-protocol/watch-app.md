@@ -1,11 +1,21 @@
-# COLDCARD Q watch-only companion
+# PQSB hardware-wallet mode
 
-This is an explicit mode of the existing `tools/pqsb_app.py` application. It
+The existing `tools/pqsb_app.py` application has **Software wallet** and
+**Hardware wallet** modes with shared navigation, styling and help. Use the mode
+links at the top to switch without restarting the app. `--watch-only` selects
+Hardware wallet as the opening screen; it is no longer a separate application.
+Hardware wallet mode is watch-only. It
 stores only imported public vault material, names, address allocation and chain
 observations, immutable PSBT requests and verified final transactions. Its HTTP routes cannot invoke the old demo's secret creation,
-deposit keys, solver, signing or private-key Core wallet management. The ordinary
-demo remains available separately; never use its secret workflows for hardware
-wallet imports.
+deposit keys, solver, signing or private-key Core wallet management. Software wallet retains the original on-computer workflow and clearly labels its
+plaintext secret storage. Modes keep separate wallets, storage and API tokens;
+switching does not convert or copy wallets. Software state is loaded on first
+explicit navigation to that mode. Never enter hardware-wallet secrets in either
+mode. A compatible device must implement the documented PQSB protocol; the UI
+is vendor-neutral, not a promise of support by every existing device.
+
+Historical internal module names and versioned wire/derivation identifiers remain
+unchanged so existing exports, backups and signed requests remain compatible.
 
 ## Launch
 

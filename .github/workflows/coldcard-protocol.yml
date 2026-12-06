@@ -39,6 +39,7 @@ jobs:
       - name: Exercise watch-only browser workflow
         working-directory: pqai-btc-everything/implementation-app
         run: |
+          node tests/coldcard/browser_modes.cjs
           node tests/coldcard/browser_watch.cjs
           node tests/coldcard/browser_discovery.cjs
           node tests/coldcard/browser_bulk.cjs

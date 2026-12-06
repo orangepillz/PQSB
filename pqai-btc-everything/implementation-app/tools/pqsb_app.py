@@ -41,6 +41,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -949,7 +950,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', kind + '; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
                          + ("; font-src data:" if fonts else ''))
         self.end_headers()
         self.wfile.write(data)
@@ -957,10 +959,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         if not self._host_ok(): return self._send(403, {'error': 'host'})
-        if u.path == '/':
+        if u.path == '/app.css':
+            from qsb2.app_shell import ASSETS
+            return self._send(200, (ASSETS / 'app.css').read_bytes(), 'text/css')
+        if u.path in ('/', '/software'):
             if not secrets.compare_digest(parse_qs(u.query).get('t', [''])[0], TOKEN):
                 return self._send(403, 'Open the address that tools/pqsb_app.py printed.', 'text/plain')
-            return self._send(200, PAGE.replace('__TOKEN__', TOKEN), 'text/html')
+            return self._send(200, software_page(), 'text/html')
         if u.path == '/explorer':                    # the Explorer tab's page: the token in its address, as the main page's
             if not secrets.compare_digest(parse_qs(u.query).get('t', [''])[0], TOKEN):
                 return self._send(403, 'Open the address that tools/pqsb_app.py printed.', 'text/plain')
@@ -996,206 +1001,56 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {'error': f'{type(e).__name__}: {e}'})
 
 
+HARDWARE_TOKEN = None
+SOFTWARE_READY = False
+SOFTWARE_INIT_LOCK = threading.Lock()
+
+
+def software_page():
+    from qsb2.app_shell import render_shell
+    return render_shell(PAGE.replace('__TOKEN__', TOKEN), 'software', TOKEN, HARDWARE_TOKEN)
+
+
+def integrated_handler(watch):
+    """Two explicit capabilities in one app; never send watch requests to demo routes.
+
+    Software state is loaded only after deliberate navigation with its own token.
+    Switching modes does not convert/import wallets or share their storage.
+    """
+    from qsb2.coldcard.web import handler_for
+    WatchHandler = handler_for(watch)
+
+    class IntegratedHandler(WatchHandler, Handler):
+        def do_GET(self):
+            path = urlparse(self.path).path
+            if path == '/' or path == '/hardware' or path.startswith('/api/watch/') or path in (
+                    '/watch.js', '/watch.css', '/app.css', '/transport.js', '/transport.css') or path.startswith('/vendor/'):
+                return WatchHandler.do_GET(self)
+            if path == '/software' and self._host_ok() and secrets.compare_digest(
+                    parse_qs(urlparse(self.path).query).get('t', [''])[0], TOKEN):
+                global SOFTWARE_READY
+                with SOFTWARE_INIT_LOCK:
+                    if not SOFTWARE_READY:
+                        STATE['bitcoin_bin'] = STATE['bitcoin_bin'] or str(saved().get('bitcoin_bin') or '')
+                        open_latest()
+                        SOFTWARE_READY = True
+            return Handler.do_GET(self)
+
+        def do_POST(self):
+            if urlparse(self.path).path.startswith('/api/watch/'):
+                return WatchHandler.do_POST(self)
+            return Handler.do_POST(self)
+    return IntegratedHandler
+
+
 PAGE = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Practical Quantum Safe Bitcoin</title>
-<style>
-/* Espresso: cream ground, espresso ink, caramel accent. An Operate surface: standard controls, the brand in palette and detail.
-   Signature move: the time table is the picker, its row the level and its column the hardware. */
-:root { color-scheme: light; --bg: #fff7ef; --surface: #fffaf5; --tint: #fcebde; --ink: #270903; --muted: #6b4a3a;
-  --line: #e8cfb8; --line-strong: #d4b28b; --accent: #b67237; --btn: #270903; --btn-ink: #fff7ef; --sel: #f6dcc3;
-  --ok: #3e7448; --ok-bg: #e6f0e3; --bad: #a63a24; --bad-bg: #f9e1da; --log-bg: #270903; --log-ink: #fcebde;
-  --text: 'PP Neue Montreal', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #1a0904; --surface: #25110a;
-  --tint: #2e170d; --ink: #fff7ef; --muted: #dcc0ab; --line: #40251a; --line-strong: #5a3828; --accent: #de9e67; --btn: #fcebde;
-  --btn-ink: #270903; --sel: #4a2615; --ok: #8fc79a; --ok-bg: #1d2d1f; --bad: #ee8a6b; --bad-bg: #3a1a12; --log-bg: #120502; --log-ink: #f3dcc6; } }
-:root[data-theme="dark"] { color-scheme: dark; --bg: #1a0904; --surface: #25110a; --tint: #2e170d; --ink: #fff7ef; --muted: #dcc0ab;
-  --line: #40251a; --line-strong: #5a3828; --accent: #de9e67; --btn: #fcebde; --btn-ink: #270903; --sel: #4a2615; --ok: #8fc79a;
-  --ok-bg: #1d2d1f; --bad: #ee8a6b; --bad-bg: #3a1a12; --log-bg: #120502; --log-ink: #f3dcc6; }
-* { box-sizing: border-box; min-width: 0; }
-html { accent-color: var(--accent); }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--text); -webkit-font-smoothing: antialiased; }
-::selection { background: var(--sel); color: var(--ink); }
-main { max-width: 1180px; margin: 0 auto; padding: 32px 16px 72px; display: grid; gap: 16px; }
-h1 { font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; font-weight: 500; margin: 0; }
-h2 { font-size: 18px; line-height: 1.25; font-weight: 500; margin: 0; }
-h3 { font-size: 15px; font-weight: 500; margin: 16px 0 6px; }
-p { margin: 0; }
-a { color: var(--ink); text-decoration-color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
-.top { display: flex; justify-content: space-between; align-items: end; gap: 8px 24px; flex-wrap: wrap; padding-bottom: 4px; }
-.top p { color: var(--muted); margin-top: 6px; max-width: 60ch; }
-h1 { display: flex; align-items: center; gap: 10px; }
-.logo { width: 30px; height: 30px; flex: none; }
-.top p.caution { color: var(--ink); font-size: 14px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--tint); display: inline-block; max-width: none; }
-.status { font: 13px/1.4 var(--mono); color: var(--muted); text-align: right; }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
-.card > h2 + * { margin-top: 12px; }
-.mute { color: var(--muted); } .ok { color: var(--ok); } .warn { color: var(--bad); }
-.hidden { display: none !important; }
-.modes { border: 0; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.modes legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.mode { position: relative; display: grid; gap: 2px; padding: 14px 16px 14px 44px; border: 1px solid var(--line-strong); border-radius: 10px;
-  background: var(--bg); cursor: pointer; transition: border-color .15s, background .15s; }
-.mode:hover { border-color: var(--accent); }
-.mode input { position: absolute; left: 16px; top: 17px; width: 16px; height: 16px; margin: 0; }
-.mode b { font-weight: 500; font-size: 16px; }
-.mode span { color: var(--muted); font-size: 13px; }
-.mode:has(input:checked) { border-color: var(--ink); background: var(--tint); box-shadow: inset 0 0 0 1px var(--ink); }
-.mode:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.net { display: inline-flex; margin-top: 14px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); }
-.net label { position: relative; display: block; cursor: pointer; }
-.net input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-.net span { display: block; min-width: 108px; padding: 8px 16px; border-radius: 7px; text-align: center; font: 500 15px var(--text); color: var(--muted); transition: background .15s, color .15s; }
-.net label:hover span { color: var(--ink); }
-.net input:checked + span { background: var(--btn); color: var(--btn-ink); }
-.net input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-.reg { margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--tint); }
-.reg .grid { margin-top: 10px; }
-.nodebar { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 12px;
-  padding-top: 12px; border-top: 1px solid var(--line-strong); }
-.nodebar .row { margin-top: 0; }
-.dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--line-strong); vertical-align: 1px; }
-.dot.on { background: var(--ok); }
-.nodepay { padding: 14px 16px; border-radius: 10px; background: var(--tint); }
-.nodepay .row { margin-top: 10px; align-items: end; } .nodepay label { flex: 0 1 200px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 14px; margin-top: 14px; }
-.wide { grid-column: 1 / -1; }
-@media (min-width: 700px) { .picks { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); } }
-label { display: block; font-size: 13px; color: var(--muted); }
-input:not([type=radio]), select, textarea { display: block; width: 100%; margin-top: 4px; min-height: 40px; padding: 8px 10px;
-  border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--ink); font: 15px var(--text); }
-input.code, textarea { font: 14px var(--mono); }
-textarea { min-height: 72px; resize: vertical; }
-input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, summary:focus-visible, tr:focus-visible, th:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px; }
-::placeholder { color: var(--muted); opacity: 1; }
-.note { margin-top: 12px; color: var(--muted); font-size: 14px; }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
-button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--btn); border-radius: 8px; background: var(--btn); color: var(--btn-ink);
-  font: 500 15px var(--text); cursor: pointer; transition: opacity .15s, background .15s; }
-button:hover:not(:disabled) { opacity: .88; }
-button.quiet { background: transparent; color: var(--ink); border-color: var(--line-strong); }
-button.quiet:hover:not(:disabled) { background: var(--tint); opacity: 1; }
-button:disabled { opacity: .4; cursor: default; }
-.est { font-size: 20px; line-height: 1.3; font-weight: 500; letter-spacing: -0.01em; max-width: 46ch; }
-.tablewrap { overflow-x: auto; margin: 14px -20px 0; padding: 0 20px; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child { text-align: left; padding-left: 8px; }
-th { color: var(--muted); font-weight: 500; font-size: 13px; vertical-align: bottom; white-space: normal; line-height: 1.3; }
-th.hw { cursor: pointer; border-radius: 8px 8px 0 0; } th.hw:hover { color: var(--ink); }
-td { font-variant-numeric: tabular-nums; } td.tries { font-family: var(--mono); font-size: 13px; color: var(--muted); }
-tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--tint); }
-.pick { background: var(--tint); } th.pick { color: var(--ink); }
-tr.on td { background: var(--sel); font-weight: 500; } tr.on td.pick { background: var(--sel); }
-.vhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.vhead button { margin: 0; }
-.vtools { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 14px; }
-.fwrap { position: relative; }
-.fbtn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; }
-.fbtn svg { width: 16px; height: 16px; }
-.fbtn[aria-expanded="true"], .fbtn.on { background: var(--tint); border-color: var(--ink); }
-.fmenu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; min-width: 220px; padding: 6px; background: var(--surface);
-  border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 28px rgba(39, 9, 3, .16), 0 2px 4px rgba(39, 9, 3, .08); }
-.fitem { display: flex; width: 100%; gap: 10px; align-items: center; min-height: 40px; padding: 8px 10px; margin: 0; border: 0;
-  border-radius: 7px; background: transparent; color: var(--ink); font: 15px var(--text); text-align: left; }
-.fitem:hover, .fitem:focus-visible { background: var(--tint); opacity: 1; outline-offset: -2px; }
-.fitem .box { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 1px solid var(--line-strong);
-  border-radius: 5px; background: var(--bg); color: var(--btn-ink); }
-.fitem .box svg { width: 12px; height: 12px; visibility: hidden; }
-.fitem[aria-checked="true"] .box { background: var(--btn); border-color: var(--btn); } .fitem[aria-checked="true"] .box svg { visibility: visible; }
-.fsep { height: 1px; margin: 6px 4px; background: var(--line); }
-.fitem.reset { color: var(--muted); font-size: 14px; }
-.vlist { display: grid; gap: 8px; margin-top: 12px; }
-.vrow { display: grid; grid-template-columns: minmax(72px, auto) minmax(0, 1fr) auto auto; gap: 4px 16px; align-items: center;
-  width: 100%; min-height: 52px; padding: 10px 16px; text-align: left; border: 1px solid var(--line-strong); border-radius: 10px;
-  background: var(--bg); color: var(--ink); font: 15px var(--text); transition: border-color .15s, background .15s; }
-.vrow:hover { border-color: var(--accent); background: var(--bg); opacity: 1; }
-.vrow[aria-current="true"] { border-color: var(--ink); background: var(--tint); box-shadow: inset 0 0 0 1px var(--ink); }
-.vrow .vn { font: 500 14px var(--mono); } .vrow .vd { color: var(--muted); font-size: 14px; }
-.vrow .vs { font-variant-numeric: tabular-nums; font-size: 14px; text-align: right; color: var(--muted); }
-.chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; background: var(--bg); }
-.chip.funded { border-color: var(--accent); color: var(--ink); } .chip.spent { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
-.chip.new { border-style: dashed; } .chip.spend { border-color: var(--accent); color: var(--ink); }
-.fielderr { display: block; margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: var(--bad-bg); border: 1px solid var(--bad);
-  color: var(--ink); font-size: 13px; line-height: 1.4; }
-[aria-invalid="true"] { border-color: var(--bad) !important; }
-.vmore { margin-top: 14px; } .vmore select { margin-top: 0; }
-.vempty { margin-top: 12px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--muted); font-size: 14px; }
-@media (max-width: 600px) { .vrow { grid-template-columns: minmax(0, 1fr) auto; } .vrow .vd { grid-column: 1 / -1; grid-row: 2; } .vrow .vs { display: none; } }
-.vpath { font: 13px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-.netrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.netrow .mute { margin-top: 14px; flex: 1 1 260px; font-size: 14px; }
-.modes:disabled .mode { cursor: default; } .modes:disabled .mode:not(:has(input:checked)) { opacity: .5; }
-.net:has(input:disabled) { opacity: .7; } .net:has(input:disabled) label { cursor: default; }
-.workspace { display: grid; gap: 16px; }
-@media (min-width: 1000px) { .workspace { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
-  .out { position: sticky; top: 16px; } .out .log { max-height: calc(100vh - 120px); min-height: 380px; } }
-.steptabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--bg);
-  border: 1px solid var(--line); border-radius: 10px; }
-.steptab { display: flex; gap: 10px; align-items: center; text-align: left; min-height: 52px; padding: 8px 10px; border: 0;
-  border-radius: 7px; background: transparent; color: var(--ink); }
-.steptab:hover:not(:disabled) { background: var(--tint); opacity: 1; }
-.steptab[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 3px rgba(39, 9, 3, .10), 0 0 0 1px var(--line-strong); }
-.steptab .tl { display: grid; line-height: 1.25; } .steptab b { font-weight: 500; font-size: 15px; }
-.steptab small { font-size: 12px; color: var(--muted); } .steptab.done small { color: var(--ok); }
-.mark { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 500 13px var(--text);
-  border: 1px solid var(--line-strong); color: var(--muted); background: var(--bg); }
-.steptab.now .mark { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
-.steptab.done .mark { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
-.panel { margin-top: 18px; }
-.paneltitle { font-size: 20px; letter-spacing: -0.01em; }
-.estline { margin-top: 2px; font-size: 15px; } .estline b { font-weight: 500; }
-.running::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent);
-  vertical-align: 1px; animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .3; } }
-.body > * + * { margin-top: 12px; }
-.address { font: 15px/1.45 var(--mono); word-break: break-all; padding: 12px 14px; background: var(--tint); border: 1px solid var(--line); border-radius: 8px; }
-.callout { padding: 10px 14px; border-radius: 8px; background: var(--tint); font-size: 14px; overflow-wrap: anywhere; }
-.callout .row { margin-top: 10px; }
-#luck { margin: 12px 0 16px; max-width: 78ch; }
-.callout.ok { background: var(--ok-bg); color: var(--ink); }
-pre { background: var(--tint); border-radius: 8px; padding: 10px 12px; overflow: auto; max-height: 120px; font: 12.5px/1.45 var(--mono);
-  white-space: pre-wrap; word-break: break-all; margin: 0; }
-details > summary { cursor: pointer; color: var(--ink); font-weight: 500; list-style-position: outside; }
-details.inner { border-top: 1px solid var(--line); padding-top: 12px; }
-details.inner > summary { font-size: 14px; }
-details[open] > summary { margin-bottom: 10px; }
-.tabs { display: flex; gap: 6px; }
-.tabs button[aria-selected="true"] { background: var(--tint); border-color: var(--ink); }
-.log { background: var(--log-bg); color: var(--log-ink); max-height: 300px; padding: 12px 14px; font-size: 12.5px; border-radius: 8px; margin-top: 12px; }
-.jobline { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
-#err { position: sticky; top: 8px; z-index: 5; padding: 10px 14px; border-radius: 8px; background: var(--bad-bg); color: var(--ink);
-  border: 1px solid var(--bad); display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-#err button { min-height: 32px; padding: 4px 10px; }
-@media (max-width: 600px) { main { padding-top: 20px; } .card { padding: 16px; } .tablewrap { margin: 14px -16px 0; padding: 0 16px; }
-  .status { text-align: left; } th, td { padding: 7px 6px; } .steptab { flex-direction: column; align-items: flex-start; gap: 6px; } }
-.viewbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; }
-body:not(.explore) #ex_reload { display: none; }
-.views { display: inline-flex; padding: 3px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--bg); justify-self: start; }
-.views button { min-width: 140px; min-height: 0; padding: 8px 16px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 15px var(--text); }
-.views button:hover { color: var(--ink); opacity: 1; }
-.views button[aria-selected="true"] { background: var(--btn); color: var(--btn-ink); }
-body.explore main > :not(header):not(.viewbar):not(#explorer):not(#err) { display: none !important; }
-body:not(.explore) #explorer { display: none; }
-body.learn main > :not(header):not(.viewbar):not(#learn):not(#err) { display: none !important; }
-body:not(.learn) #learn { display: none; }
-#explorer .exbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-#explorer .exbar:not(:has(button)) { display: none; }
-#explorer .exlinks { display: flex; flex-wrap: wrap; gap: 8px; }
-#explorer .exbar button { min-height: 36px; padding: 6px 14px; }
-#ex_frame, #lr_frame { display: block; width: 100%; min-height: 640px; margin-top: 16px; border: 0; background: transparent; }
-@media (max-width: 600px) { .viewbar .views { flex: 1 1 100%; } .views { display: flex; } .views button { flex: 1; min-width: 0; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-</style></head><body><main>
+<link rel="stylesheet" href="/app.css"></head><body><main>
 <div id="err" class="hidden" role="alert"><span id="err_text"></span><button class="quiet" onclick="hideErr()">Dismiss</button></div>
 
-<header class="top">
-  <div><h1><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><path fill="#f7931a" d="M63.04 39.741c-4.274 17.143-21.638 27.575-38.783 23.301C7.12 58.768-3.313 41.404.962 24.262 5.234 7.117 22.597-3.317 39.737.957c17.144 4.274 27.576 21.64 23.302 38.784z"/><path fill="#fff" d="M46.11 27.441c.636-4.258-2.606-6.547-7.039-8.074l1.438-5.768-3.512-.875-1.4 5.616c-.922-.23-1.87-.447-2.812-.662l1.41-5.653-3.509-.875-1.439 5.766c-.764-.174-1.514-.346-2.242-.527l.004-.018-4.842-1.209-.934 3.75s2.605.597 2.55.634c1.422.355 1.68 1.296 1.636 2.042l-1.638 6.571c.098.025.225.061.365.117l-.37-.092-2.297 9.205c-.174.432-.615 1.08-1.609.834.035.051-2.552-.637-2.552-.637l-1.743 4.019 4.57 1.139c.85.213 1.683.436 2.502.646l-1.453 5.835 3.507.875 1.44-5.772c.957.26 1.887.5 2.797.726L27.504 50.8l3.511.875 1.453-5.823c5.987 1.133 10.49.676 12.384-4.739 1.527-4.36-.076-6.875-3.226-8.515 2.294-.529 4.022-2.038 4.483-5.155zM38.087 38.69c-1.086 4.36-8.426 2.003-10.807 1.412l1.928-7.729c2.38.594 10.011 1.77 8.88 6.317zm1.085-11.312c-.99 3.966-7.1 1.951-9.083 1.457l1.748-7.01c1.983.494 8.367 1.416 7.335 5.553z"/></svg>Practical Quantum Safe Bitcoin</h1>
-    <p>Spend Bitcoin from your own hardware, quantum safe!</p>
-    <p class="caution">Note: This software is experimental and should not be used for large transfers. Secrets are stored in plaintext in this demo.</p></div>
-</header>
+__APP_HEADER__
+__MODE_NAV__
 
 <div class="viewbar">
 <div class="views" role="tablist" aria-label="View">
@@ -1795,7 +1650,7 @@ function explorerState(s) {
   el('ex_vault').innerHTML = links.map(([k, label]) => `<button type="button" class="quiet" data-ex="${esc(x[k])}">${label}</button>`).join('');
 }
 el('ex_vault').addEventListener('click', ev => { const b = ev.target.closest('[data-ex]'); if (b) showView('explore', b.dataset.ex); });
-try { const v = localStorage.getItem('pqsb-view'); if (v === 'explore' || v === 'learn') showView(v); } catch (e) {}
+try { const v = new URL(location.href).searchParams.get('view') || localStorage.getItem('pqsb-view'); if (v === 'explore' || v === 'learn') showView(v); } catch (e) {}
 setInterval(refresh, 1000); refresh();
 addEventListener('load', () => {     // How it works is a file of this computer: loaded at the start, so its first click does not wait
   if (!el('lr_frame').getAttribute('src')) el('lr_frame').src = '/explainer?t=' + encodeURIComponent(T);
@@ -1953,31 +1808,39 @@ def main():
     ap.add_argument('--self-test', action='store_true')
     ap.add_argument('--legacy-level', default='124', choices=LEVELS['legacy'], help='the self-test\'s Legacy PQSB level')
     ap.add_argument('--segwit-level', default='64', choices=LEVELS['segwit'], help='the self-test\'s SegWit PQSB level')
-    ap.add_argument('--watch-only', action='store_true', help='public-only COLDCARD Q companion mode')
+    ap.add_argument('--watch-only', action='store_true', help='open the hardware-wallet (watch-only) mode')
     ap.add_argument('--watch-db', default=os.path.expanduser('~/.local/share/pqsb/watch-only.sqlite3'))
     ap.add_argument('--watch-consensus-verifier', help='absolute path to the public-transaction qsb_verify executable')
     for network in ('main', 'regtest'):
         ap.add_argument('--core-' + network + '-url')
         ap.add_argument('--core-' + network + '-cookie')
     a = ap.parse_args()
-    if a.watch_only:
-        if a.self_test:
+    if a.self_test:
+        if a.watch_only:
             ap.error('--watch-only cannot invoke the secret-generating demo self-test')
-        from qsb2.coldcard.web import serve
-        from qsb2.coldcard.chain import CoreRPC
-        from qsb2.rpc import cookie_path
-        clients = {network: CoreRPC(network, getattr(a, 'core_' + network + '_cookie') or cookie_path(chain=network),
-                                    getattr(a, 'core_' + network + '_url')) for network in ('main', 'regtest')}
-        return serve(a.watch_db, clients, a.port, a.no_browser, verifier_path=a.watch_consensus_verifier)
-    if a.self_test: sys.exit(self_test(a.legacy_level, a.segwit_level))
-    STATE['bitcoin_bin'] = STATE['bitcoin_bin'] or str(saved().get('bitcoin_bin') or '')   # BITCOIN_BIN, or last run's folder
-    open_latest()
-    srv = ThreadingHTTPServer(('127.0.0.1', a.port), Handler)
-    url = f'http://127.0.0.1:{srv.server_address[1]}/?t={TOKEN}'
-    print(f'PQSB spend: {url}\nThe address holds a one-time token: keep it to yourself. Ctrl-C stops the page.', flush=True)
+        sys.exit(self_test(a.legacy_level, a.segwit_level))
+    from qsb2.coldcard.web import WatchApp, handler_for
+    from qsb2.coldcard.store import Store
+    from qsb2.coldcard.payment import ConsensusVerifier
+    from qsb2.coldcard.chain import CoreRPC
+    from qsb2.rpc import cookie_path
+    Path(a.watch_db).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    clients = {network: CoreRPC(network, getattr(a, 'core_' + network + '_cookie') or cookie_path(chain=network),
+                                getattr(a, 'core_' + network + '_url')) for network in ('main', 'regtest')}
+    watch = WatchApp(Store(a.watch_db), clients,
+        verifier=ConsensusVerifier(a.watch_consensus_verifier) if a.watch_consensus_verifier else None)
+    global HARDWARE_TOKEN
+    HARDWARE_TOKEN = watch.token
+    watch.software_token = TOKEN
+    srv = ThreadingHTTPServer(('127.0.0.1', a.port), integrated_handler(watch))
+    path, token = ('/', watch.token) if a.watch_only else ('/software', TOKEN)
+    url = f'http://127.0.0.1:{srv.server_address[1]}{path}?t={token}'
+    print(f'PQSB: {url}\nKeep this local access URL private. Ctrl-C stops the app.', flush=True)
     if not a.no_browser: webbrowser.open(url)
     try: srv.serve_forever()
     except KeyboardInterrupt: pass
+    finally: srv.server_close()
+
 
 
 if __name__ == '__main__':

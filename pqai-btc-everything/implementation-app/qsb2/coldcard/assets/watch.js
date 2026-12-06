@@ -54,7 +54,7 @@ async function detail() {
   $('discovery-coverage').textContent=wallet.discovery ? JSON.stringify(wallet.discovery,null,2) : 'v1 metadata-dependent recovery: retain the original public account metadata. Seed-only enumeration is unavailable; trusted one-time history remains required to sign.';
   $('with-change').disabled=wallet.discovery_only;
   if(wallet.discovery_only)$('with-change').checked=false;
-  $('recovery').textContent = wallet.discovery_only ? 'Discovery only: keys and funds can be located, but trusted one-time history is still required on Q. No fresh receive/change allocation. Sweep PSBT preparation grants no authority.' : 'Restored account: fresh allocation is disabled. Import a newly enrolled account from Q; old vaults remain visible for history.';
+  $('recovery').textContent = wallet.discovery_only ? 'Discovery only: keys and funds can be located, but trusted one-time history is still required on your device. No fresh receive/change allocation. Sweep PSBT preparation grants no authority.' : 'Restored account: fresh allocation is disabled. Fresh allocation requires a device with trusted signing history; old vaults remain visible for history.';
   $('receive').disabled = wallet.allocation_disabled;
   const counts = role => wallet.vaults.filter(v => v.role === role && v.state === 'available').length;
   $('pools').textContent = `${counts('receive')} receive / ${counts('change')} change vaults available in this finite pool.`;
@@ -73,10 +73,10 @@ async function detail() {
   else { autoScan = false; $('scan').textContent = 'Refresh / continue scan'; }
 }
 async function fileText(id, maximum) { const file=$(id).files[0]; if (!file) throw new Error('Choose a JSON file first.'); if (file.size>maximum) throw new Error('File exceeds the public import limit.'); return file.text(); }
-$('import').onclick = () => action($('import'), async () => { const batch=await fileText('import-file',2097152); const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Q wallet'}); await choose(wallet.wallet_id); await refreshList(); notice('Public batch imported. Verify receiving information on Q.'); });
+$('import').onclick = () => action($('import'), async () => { const batch=await fileText('import-file',2097152); const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Hardware wallet'}); await choose(wallet.wallet_id); await refreshList(); notice('Public batch imported. Verify receiving information on your device.'); });
 $('restore').onclick = () => action($('restore'), async () => { const backup=await fileText('restore-file',33554432); await api('/api/watch/restore',{backup}); await refreshList(); if(selected) await detail(); notice('Public backup restored with allocation quarantine.'); });
 $('backup').onclick = () => action($('backup'), async () => { const response=await fetch('/api/watch/backup',{headers:{'X-Token':token},cache:'no-store'}); if(!response.ok) throw new Error('Public backup download failed.'); const blob=await response.blob(); if(blob.size>33554432) throw new Error('Public backup exceeds restore limit.'); const url=URL.createObjectURL(blob); const link=document.createElement('a'); link.href=url; link.download='pqsb-public-wallet-backup.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); notice('Public backup downloaded. Keep account coordinates for recovery.'); });
-$('receive').onclick = () => action($('receive'), async () => { const id=selected; if(!id || rendered!==id) return; const key=`pqsb-allocation-${id}`; let request=sessionStorage.getItem(key); if(!request) {request=crypto.randomUUID(); sessionStorage.setItem(key,request);} const result=await api('/api/watch/allocate',{wallet_id:id,role:'receive',request_id:request}); sessionStorage.removeItem(key); if(selected !== id || rendered !== id) {notice('Allocation committed for the previously selected wallet.'); return;} $('received').textContent=`Receive vault ${result.index}\n${result.address || 'Legacy bare script (nonstandard miner submission):\n'+result.script_pubkey}`; await detail(); notice('Fresh vault allocation committed. Verify on Q before funding.'); });
+$('receive').onclick = () => action($('receive'), async () => { const id=selected; if(!id || rendered!==id) return; const key=`pqsb-allocation-${id}`; let request=sessionStorage.getItem(key); if(!request) {request=crypto.randomUUID(); sessionStorage.setItem(key,request);} const result=await api('/api/watch/allocate',{wallet_id:id,role:'receive',request_id:request}); sessionStorage.removeItem(key); if(selected !== id || rendered !== id) {notice('Allocation committed for the previously selected wallet.'); return;} $('received').textContent=`Receive vault ${result.index}\n${result.address || 'Legacy bare script (nonstandard miner submission):\n'+result.script_pubkey}`; await detail(); notice('Fresh vault allocation committed. Verify on your device before funding.'); });
 $('scan').onclick = () => action($('scan'), async () => { if(autoScan) {autoScan=false; await detail(); return;} if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected}); await detail(); });
 $('rescan').onclick = () => action($('rescan'), async () => { if(!selected || rendered!==selected)return; autoScan=true; await api('/api/watch/scan',{wallet_id:selected,reset:true}); await detail(); });
 $('rename').onclick = () => action($('rename'), async () => { if(!selected || rendered!==selected)return; const label=prompt('Wallet name', $('wallet-name').textContent); if(label===null)return; await api('/api/watch/rename',{wallet_id:selected,label}); await detail(); await refreshList(); });
@@ -183,7 +183,7 @@ async function showRequestQR() {
   const data=await api('/api/watch/request/psbt',body); const transport=await import('/transport.js');
   if(epoch!==transferEpoch || selected!==body.wallet_id || currentRequest?.request_id!==body.request_id) return;
   qrController=transport.showBBQr($('qr-display'),fromHex(data.hex),'P',{onError:e=>notice(e.message),onCancel:()=>{qrController=null;}});
-  await detail();notice('Scan every BBQr frame on Q, then review and approve there.');
+  await detail();notice('Scan every BBQr frame on your device, then review and approve there.');
 }
 async function scanBBQr(types,title,onResult) {
   stopTransfers(); const epoch=transferEpoch;
@@ -200,11 +200,11 @@ async function acceptSigned(bytes,type,body) {
   if(selected===body.wallet_id && currentRequest?.request_id===body.request_id) {currentRequest=record;await detail();}
   notice('Returned transaction matches the selected request and passed independent consensus verification.');
 }
-$('camera-cancel').onclick=()=>{stopTransfers();notice('Scan cancelled. Any Q authorization remains committed; re-export the identical result.');};
-$('import-qr').onclick=()=>action($('import-qr'),()=>scanBBQr(['J'],'Scan Q public wallet export',async r=>{
+$('camera-cancel').onclick=()=>{stopTransfers();notice('Scan cancelled. Any device authorization remains committed; re-export the identical result.');};
+$('import-qr').onclick=()=>action($('import-qr'),()=>scanBBQr(['J'],'Scan device public wallet export',async r=>{
   const batch=new TextDecoder('utf-8',{fatal:true}).decode(r.bytes);
-  const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Q wallet'});
-  await choose(wallet.wallet_id);await refreshList();notice('Public wallet BBQr imported. Compare its identity on Q.');
+  const wallet=await api('/api/watch/import',{batch,label:$('label').value.trim() || 'Hardware wallet'});
+  await choose(wallet.wallet_id);await refreshList();notice('Public wallet BBQr imported. Compare its identity on your device.');
 }));
 $('prepare-payment').onclick=()=>action($('prepare-payment'),async()=>{
   if(rendered!==selected)return;const id=selected;
@@ -212,7 +212,7 @@ $('prepare-payment').onclick=()=>action($('prepare-payment'),async()=>{
   if($('funding-file').files[0]) body.funding_hex=toHex(await readBinary($('funding-file').files[0]));
   body.request_id=pendingId('payment-'+id,JSON.stringify(body));
   const record=await api('/api/watch/payment/prepare',body);
-  if(selected===id){currentRequest=record;await detail();}notice('Payment prepared. The input and change reservations are permanent; scan this PSBT on Q.');
+  if(selected===id){currentRequest=record;await detail();}notice('Payment prepared. The input and change reservations are permanent; scan this PSBT on your device.');
 });
 $('prepare-funding').onclick=()=>action($('prepare-funding'),async()=>{
   if(rendered!==selected)return; const id=selected,[role,index]=$('funding-vault').value.split(':');
@@ -225,9 +225,9 @@ $('prepare-funding').onclick=()=>action($('prepare-funding'),async()=>{
 });
 $('request-qr').onclick=()=>action($('request-qr'),showRequestQR);
 $('request-download').onclick=()=>action($('request-download'),async()=>{const body=requestBody();const data=await api('/api/watch/request/psbt',body);downloadBinary(fromHex(data.hex),`${body.request_id}.psbt`);if(selected===body.wallet_id)await detail();});
-$('request-scan').onclick=()=>action($('request-scan'),async()=>{const body=requestBody();await scanBBQr(['P','T'],'Scan the signed result from Q',r=>acceptSigned(r.bytes,r.type,body));});
+$('request-scan').onclick=()=>action($('request-scan'),async()=>{const body=requestBody();await scanBBQr(['P','T'],'Scan the signed result from your device',r=>acceptSigned(r.bytes,r.type,body));});
 $('request-upload').onclick=()=>action($('request-upload'),async()=>{const body=requestBody(),bytes=await readBinary($('signed-file').files[0]);const kind=bytes.length>=5 && toHex(bytes.slice(0,5))==='70736274ff' ? 'P' : 'T';await acceptSigned(bytes,kind,body);});
-$('request-cancel').onclick=()=>action($('request-cancel'),async()=>{const body=requestBody();stopTransfers();const record=await api('/api/watch/request/cancel',body);if(selected===body.wallet_id){currentRequest=record;await detail();}notice('Request cancelled. Its input and change remain reserved; cancellation does not undo Q signing.');});
+$('request-cancel').onclick=()=>action($('request-cancel'),async()=>{const body=requestBody();stopTransfers();const record=await api('/api/watch/request/cancel',body);if(selected===body.wallet_id){currentRequest=record;await detail();}notice('Request cancelled. Its input and change remain reserved; cancellation does not undo device signing.');});
 for(const [id,type] of [['result-psbt','P'],['result-tx','T']]) $(id).onclick=()=>action($(id),async()=>{const body=requestBody();const data=await api('/api/watch/request/export',{...body,type});downloadBinary(fromHex(data.hex),`${body.request_id}-final.${type==='P'?'psbt':'txn'}`);});
 $('request-preflight').onclick=()=>action($('request-preflight'),async()=>{const body=requestBody();const result=await api('/api/watch/request/preflight',body);if(selected===body.wallet_id && currentRequest?.request_id===body.request_id)$('policy-status').textContent=result.allowed ? 'Core currently accepts this transaction. No broadcast has occurred.' : `Core rejects ordinary submission: ${result.reason}. The vault remains authorized for this exact transaction.`;});
 $('request-broadcast').onclick=()=>action($('request-broadcast'),async()=>{const body=requestBody();const record=await api('/api/watch/request/broadcast',body);if(selected===body.wallet_id){currentRequest=record;await detail();}notice('Verified transaction submitted to local Core. Refresh history to track confirmation.');});
@@ -256,11 +256,11 @@ $('discovery-qr').onclick=()=>action($('discovery-qr'),async()=>{
 });
 $('discovery-cancel').onclick=()=>{discoveryCancelled=true;stopDiscoveryQR();};
 $('discovery-import').onclick=()=>action($('discovery-import'),async()=>{
-  const file=$('discovery-file').files[0];if(!file)throw Error('Choose a Q public NDJSON export.');
+  const file=$('discovery-file').files[0];if(!file)throw Error('Choose a device public NDJSON export.');
   if(file.size>67108864)throw Error('Use bulk export files of at most 64 MiB.');
   discoveryCancelled=false;const reader=file.stream().getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let pending='',count=0,last=null;
   async function line(text){if(!text || new TextEncoder().encode(text).length>2097152 || count>=4096)throw Error('Invalid/oversized public line or more than 4096 batches. Earlier batches remain imported.');
-    last=await api('/api/watch/discovery/import',{batch:text,label:$('label').value.trim()||'Recovered Q wallet'});count++;$('discovery-progress').textContent=`${count} batches imported; exact coverage preserved. Signing authority not restored.`;}
+    last=await api('/api/watch/discovery/import',{batch:text,label:$('label').value.trim()||'Recovered hardware wallet'});count++;$('discovery-progress').textContent=`${count} batches imported; exact coverage preserved. Signing authority not restored.`;}
   try{while(!discoveryCancelled){const chunk=await reader.read();pending+=decoder.decode(chunk.value||new Uint8Array(),{stream:!chunk.done});
     let end;while((end=pending.indexOf('\n'))>=0 && !discoveryCancelled){await line(pending.slice(0,end));pending=pending.slice(end+1);}
     if(pending.length>2097152)throw Error('Oversized public line; earlier batches remain imported.');
