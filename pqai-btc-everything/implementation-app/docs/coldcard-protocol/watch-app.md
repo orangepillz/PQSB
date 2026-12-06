@@ -34,7 +34,10 @@ broadcast is supported only by an explicit user action on a verified SegWit paym
 
 ## Public wallet use
 
-Import a version-1 Q public batch and name the wallet. Different wallets coexist
+Import a Q public batch and name the wallet. The public envelope retains version 1;
+its explicit derivation version distinguishes legacy v1 from enumerable v2.
+For replacement recovery, use [v2 discovery](discovery-v2.md); discovery imports
+cannot replenish a fresh allocation pool. Different wallets coexist
 in one database. Verify the wallet identifier **and actual receiving address or
 bare script on Q**. The seed-bound public tag distinguishes active passphrases,
 but public metadata itself is not authentication. A hostile host can fabricate
@@ -72,8 +75,9 @@ multiple independent PQSB signing sessions.
 Backup downloads a strict public JSON envelope. Restore merges without lowering
 allocation floors and disables fresh allocation for every affected account,
 including unseen subsequent batches under that account. This prevents an older
-backup from asserting that an address was never issued. Create and verify a
-new account on Q for fresh allocation. Old records remain available for chain
+backup from asserting that an address was never issued. Fresh allocation requires an original Q with valid creation provenance and
+trusted history, subject to its sequential account and lifetime vault bounds.
+A replacement or restored Q cannot obtain authority by creating another account. Old records remain available for chain
 observation and identical allocation-response recovery. Public backup restoration
 does not restore trusted Q signing history or permit another distinct spend.
 
@@ -101,9 +105,9 @@ and exercise watch actions; demo routes stay unavailable even with a valid token
 Headless Chrome exercises import, allocation, offline observation, backup,
 restoration, reload persistence and narrow layout without JavaScript errors.
 
-The native F4 signer fixtures interoperate with the companion. Full Q menu/scanner
-integration and live-chain payment/mining remain F5–F6 gates. No physical Q
-scanner or persistence test was performed. See [transport](transport.md),
+The native F4 fixtures and later full Q simulator/browser/Core acceptance passed
+for both constructions; exact versions and scope are in [delivery.md](delivery.md).
+No physical Q scanner or persistence test was performed. See [transport](transport.md),
 [storage](watch-storage.md), [chain](watch-chain.md) and [the coordinated plan](plan.md).
 
 ## Preparing and returning payments

@@ -23,11 +23,11 @@ device and companion find funded vaults from only the seed and passphrase.
 | C1 public wallet mode and chain tracking | PQSB | [merged #2](https://github.com/orangepillz/PQSB/pull/2), `70e8f111f6663f5f50d3e063e2f2115f64fe6a87`; independent review CLEAN; public persistence, Chrome and isolated Core regtest |
 | F4 complete crypto and PSBT authorization | firmware | [merged #4](https://github.com/orangepillz/firmware/pull/4), `f48fdd157b114b246ea09674416ac5a201651f76`; independent review CLEAN; both native signers at 512 KiB, consensus verification and Q build |
 | C2 PSBT, BBQr and camera/result verification | PQSB | [merged #3](https://github.com/orangepillz/PQSB/pull/3), `02963c1c340d5dc36bf4165f127024f10e9fa4e2`; CLEAN at `5d356f65`; 97 tests, 13 consensus tests, Chrome QR/camera and Core tracking pass |
-| F5 Q review/BBQr UX and tooling | firmware | F4 + C2; resumable bounded search, result display/re-export, microSD fallback |
-| R-C enumerable derivation and discovery companion | PQSB | New version and matching vectors; explicit old-format compatibility; bounded public range coverage/expansion; no host secrets |
-| R-Q replacement-Q public discovery | firmware | R-C specification + F5; different UID/fresh journal reproduces identities/scripts; no signing authority granted by discovery |
-| F6 joint adversarial/regtest acceptance | firmware + PQSB | F5 + C2; actual rendered QR and simulator flow, consensus, mempool/mining, reorgs |
-| F7 offline mainnet artifact and handoff | firmware | F6; mainnet fixtures, development-signed Q artifact, launch/test instructions |
+| F5 Q review/BBQr UX and tooling | firmware | [merged firmware #5](https://github.com/orangepillz/firmware/pull/5), `b91f50051ced44211601d4f5599e935299837beb`; Q/PIN/BBQr workflow |
+| R-C enumerable derivation and discovery companion | PQSB | [merged PQSB #4](https://github.com/orangepillz/PQSB/pull/4), `231da9b2cb6cddd6758ebaaa55d996743cf0c9f0`; v2, bounded discovery and v1 compatibility |
+| R-Q replacement-Q public discovery | firmware | [merged firmware #6](https://github.com/orangepillz/firmware/pull/6), `8ef1ee391afd0e8c267cd8ba4664fcd84d45792b`; seed-only replacement discovery passed; missing authority denied |
+| F6 joint adversarial/regtest acceptance | firmware + PQSB | [merged firmware #7](https://github.com/orangepillz/firmware/pull/7), `9245f21c449e98054a4cebc6defb5eca5b88ea16`; both constructions, browser/native LCD, consensus, mining and reorgs |
+| F7 offline mainnet artifact and handoff | firmware | [merged firmware #8](https://github.com/orangepillz/firmware/pull/8), `d0f0001c029c3ff9cd59fabf4b0a2c9a14bf3417`; offline mainnet and qualified key-0 Q artifact |
 
 Compatibility fixtures for C2 use firmware **`f48fdd157b114b246ea09674416ac5a201651f76`**
 and PQSB **`02963c1c340d5dc36bf4165f127024f10e9fa4e2`**.
@@ -35,9 +35,9 @@ and PQSB **`02963c1c340d5dc36bf4165f127024f10e9fa4e2`**.
 regtest results from both actual native firmware signers. The companion recreates
 the original requests byte-for-byte and independently verifies both results.
 The Chrome payment test uses actual rendered QR pixels and a fake-video camera,
-with real consensus verification but synthetic Core observations. Full Q UX,
-simulator-scanner integration, live-chain spending/mining and the final artifact
-remain F5–F7 gates. This is not yet a complete interoperable wallet.
+with real consensus verification but synthetic Core observations. Those fixture tests are historical C2 evidence. The subsequent Q UX, rendered
+scanner/browser integration, live isolated-chain spending/mining and final artifact
+gates passed at the exact sources recorded in [delivery.md](delivery.md).
 
 Every PR uses the user's gh-process-pr review workflow: isolated worktree,
 independent current-head review, tests, hosted checks, refreshed base and verified
@@ -78,6 +78,16 @@ no-change sweep proposals remain possible. Discovery planning covers explicit ra
 J request QR/file export and streamed NDJSON import preserve exact coverage and
 partial progress. Public/secret-test v2 vectors cover all 26 network/profile cases.
 
-Acceptance still requires coordinated replacement-Q v2 cross-implementation tests
-and real regtest discovery with only the restored seed/passphrase. Companion unit
-and browser tests alone do not complete that acceptance or safe spend recovery.
+Coordinated replacement-Q acceptance passed: a different UID and fresh journal,
+restored only from mnemonic/passphrase, generated public batches for a fresh
+companion and found all four funded fixtures within the documented bounds. All
+four old-vault spend requests were refused for missing trusted signing history.
+See [delivery.md](delivery.md) for exact source attribution and measured costs.
+This establishes discovery, not safe seed-only spend recovery.
+
+## Final delivery coordination
+
+[Companion PR 5](https://github.com/orangepillz/PQSB/pull/5) updates this ledger and
+usage documentation only. Runtime compatibility remains pinned to `231da9b2`;
+the qualified firmware artifact was built at `3ac9d546`, before its final
+documentation receipt. See [delivery.md](delivery.md) for full hashes and gates.
