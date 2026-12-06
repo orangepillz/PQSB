@@ -23,6 +23,7 @@ def render_shell(page, mode, software_token=None, hardware_token=None):
     nav = '<nav class="wallet-modes" aria-label="Wallet mode">' + ''.join(links) + '</nav>'
     page = page.replace('__APP_HEADER__', header).replace('__MODE_NAV__', nav)
     for view in ('explore', 'learn'):
-        href = '/software?' + urlencode({'t': software_token or '', 'view':view})
+        endpoint = 'explorer' if view == 'explore' else 'explainer'
+        href = '/hardware/' + endpoint + '?' + urlencode({'t': hardware_token or ''})
         page = page.replace('__'+view.upper()+'_URL__', escape(href, quote=True))
     return page

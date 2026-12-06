@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from qsb2 import ecc, legacy_four, p2wsh_pins
 from qsb2.coldcard import public
 from qsb2.coldcard.parameters import SEGWIT, LEGACY
-from derivation_oracle import Coordinates, derive, account_id, wallet_tag
+from derivation_oracle import Coordinates, derive, wallet_tag
 from vectors import bip39_seed, reference_lock
 
 
@@ -22,7 +22,7 @@ class PublicTests(unittest.TestCase):
     def setUpClass(cls):
         cls.samples = []
         seed = bip39_seed()
-        account = account_id(bytes(range(12)), 7)
+        account = bytes(32)
         for network in ('main', 'regtest'):
             for construction, profiles in (('segwit-pins', SEGWIT), ('legacy', LEGACY)):
                 for profile in profiles:
@@ -35,7 +35,7 @@ class PublicTests(unittest.TestCase):
                                  auxiliary_commitments=[x.hex() for x in auxiliary])
                     batch = public.make_public_batch(network=network, construction=construction,
                                                      profile=profile, account=account.hex(),
-                                                     wallet_tag=wallet_tag(seed, coord).hex(), vaults=[vault])
+                                                     wallet_tag=wallet_tag(seed, coord).hex(), vaults=[vault], purpose='allocated')
                     cls.samples.append((batch, lock.script))
 
     def sample(self, legacy=False):
@@ -75,7 +75,7 @@ class PublicTests(unittest.TestCase):
 
     def test_identity_and_independent_copy(self):
         batch = self.sample()
-        expected = hashlib.sha256(b'COLDCARD-PQSB/WALLET\0\x00\x01\x00\x00\x00\x40' + bytes.fromhex(batch['account']) + bytes.fromhex(batch['wallet_tag'])).hexdigest()
+        expected = hashlib.sha256(b'PQSB/WALLET\0\x00\x01\x00\x00\x00\x40' + bytes.fromhex(batch['account']) + bytes.fromhex(batch['wallet_tag'])).hexdigest()
         self.assertEqual(batch['wallet_id'], expected)
         clean = public.validate_public(batch)
         batch['vaults'][0]['scalar_commitments'][0][0] = '00' * 20

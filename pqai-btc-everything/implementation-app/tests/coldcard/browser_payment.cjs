@@ -107,7 +107,7 @@ const assert=require('node:assert/strict');
   await page.unroute('**/api/watch/funding/prepare');await page.evaluate(()=>File.prototype.arrayBuffer=window.originalArrayBuffer);
   await browser.close();browser=null;
   // Public-wallet J import through actual fake-video camera capture.
-  page=await open(publicVideo);await page.locator('#label').fill('Camera imported public wallet');await page.locator('#import-qr').click();
+  page=await open(publicVideo);await page.locator('#add-wallet').click();await page.locator('#setup-connect').click();await page.locator('#label').fill('Camera imported public wallet');await page.locator('#import-qr').click();
   await page.waitForFunction(()=>document.getElementById('wallet-name').textContent==='Camera imported public wallet',null,{timeout:60000});await tracksEnded(page);
   await browser.close();browser=null;
   // Restart both backend and browser: prepared request must remain exactly bound.
@@ -139,7 +139,7 @@ const assert=require('node:assert/strict');
   // Restore into a genuinely fresh database: cached verification is not trusted.
   const backupDownload=page.waitForEvent('download');await page.locator('#backup').click();const backupFile=path.join(temp,'public-backup.json');await (await backupDownload).saveAs(backupFile);
   await browser.close();browser=null;await stopServer();await startServer('restored.sqlite');page=await open();
-  await page.locator('#restore-file').setInputFiles(backupFile);await page.locator('#restore').click();
+  await page.locator('#add-wallet').click();await page.locator('#setup-restore').click();await page.locator('#restore-file').setInputFiles(backupFile);await page.locator('#restore').click();
   await page.waitForFunction(()=>document.getElementById('notice').textContent.includes('restored with allocation quarantine'));
   for(const caseValue of [seg,legacy]){
    await select(page,info.labels[caseValue.batch.construction]);await request(page);

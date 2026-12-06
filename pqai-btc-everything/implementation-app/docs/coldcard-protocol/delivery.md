@@ -1,3 +1,9 @@
+> **Historical delivery record:** this document and its source-specific evidence
+> describe the earlier implementation. Its wire formats, commands, compatibility
+> statements and measurements do not define or qualify the current sole PQSB v1
+> protocol. See [current protocol](README.md) and [current derivation](derivation-v1.md).
+> Evidence is retained with original attribution, not relabeled.
+
 # Q and watch-only companion delivery
 
 The coordinated firmware, public-only companion, PSBT/BBQr exchange, seed-only
@@ -55,7 +61,7 @@ restart passed. Export/readback took part in a 938.229-second host run; the
 
 The measured sweep was 13 profiles × 8 accounts × 2 roles × 16 indices on one
 network. It is finite coverage, not proof of no funds beyond it. The
-[discovery specification](discovery-v2.md) defines initial ranges, expansion,
+[discovery specification](discovery-v1.md) defines initial ranges, expansion,
 progress and resumability. Original-device allocation is sequential and has a
 global eight-account/sixteen-lifetime-vault authority bound. V1 remains unchanged
 and requires retained public account metadata; it is not seed-only discovery.

@@ -127,7 +127,7 @@ def vault(wallet, role, index):
         if (entry['role'], entry['index']) == (role,index):
             # Reconstruct from public commitments, never trust cached script data.
             batch = {k:wallet[k] for k in ('version','derivation_version','network','construction','profile','account','wallet_tag','wallet_id')}
-            if wallet['derivation_version']==2: batch['purpose']='discovery'
+            batch['purpose']='discovery'
             batch.update(format=public.FORMAT, vaults=[{k:entry[k] for k in ('role','index','cosigner','scalar_commitments','auxiliary_commitments')}])
             return dict(entry, **public.reconstruct_public(batch)[0])
     raise ValueError('unknown public vault')
@@ -136,8 +136,8 @@ def vault(wallet, role, index):
 def binding(psbt):
     maps = dict(psbt.global_map); maps.pop(proprietary(2), None)
     version = maps.get(proprietary(1))
-    if version not in (b'\0\1', b'\0\2'): raise ValueError('unsupported request version')
-    return hashlib.sha256(b'COLDCARD-PQSB/REQUEST\0'+version+PSBT(maps,psbt.inputs,psbt.outputs).serialize()).digest()
+    if version != b'\0\1': raise ValueError('unsupported request version')
+    return hashlib.sha256(b'PQSB/REQUEST\0'+version+PSBT(maps,psbt.inputs,psbt.outputs).serialize()).digest()
 
 
 def _scope(mapping, allowed, forbidden, own):
@@ -147,7 +147,7 @@ def _scope(mapping, allowed, forbidden, own):
         if kind in forbidden or kind in allowed and data: raise ValueError('unsupported PSBT standard field')
         if kind == 252:
             prefix, subtype, extra = proprietary_parts(key)
-            if prefix == b'COLDCARD-PQSB':
+            if prefix == b'PQSB':
                 if extra or subtype not in own: raise ValueError('unsupported PQSB metadata')
                 fields[subtype] = mapping[key]
     return fields
@@ -159,7 +159,7 @@ def inspect_request(raw, wallet=None):
     if len(tx['inputs']) != 1 or len(tx['outputs']) not in (1,2) or tx['version'] != 2 or tx['locktime'] != LOCKTIME_MIN or tx['inputs'][0]['sequence'] != SEQUENCE_MIN:
         raise ValueError('unsupported PQSB transaction shape or nonce origin')
     fields = _scope(p.global_map, (0,251), (1,2,3,4,5,6), (1,2,3,4,5))
-    if set(fields) != {1,2,3,4,5} or fields[1] not in (b'\0\1',b'\0\2') or fields[3] != POLICY or fields[5] != b'\0' or len(fields[4]) != 32 or fields[2] != binding(p):
+    if set(fields) != {1,2,3,4,5} or fields[1] != b'\0\1' or fields[3] != POLICY or fields[5] != b'\0' or len(fields[4]) != 32 or fields[2] != binding(p):
         raise ValueError('invalid request metadata or binding')
     fields_in = _scope(p.inputs[0], (0,1,3,5), tuple(n for n in range(25) if n not in (0,1,3,5)), (1,))
     if set(fields_in) != {1} or len(fields_in[1]) != 47 or p.inputs[0].get(b'\x03') != b'\1\0\0\0' or b'\0' not in p.inputs[0]:
@@ -167,7 +167,7 @@ def inspect_request(raw, wallet=None):
     coord = fields_in[1]
     if coord[:2] != fields[1] or coord[2] not in NETWORKS.values() or coord[3] not in CONSTRUCTIONS.values() or coord[38] not in ROLES.values():
         raise ValueError('unsupported coordinates')
-    if coord[:2] == b'\0\2': public.account_index(coord[6:38].hex())
+    public.account_index(coord[6:38].hex())
     profiles = public.SEGWIT if coord[3] == 0 else public.LEGACY
     if int.from_bytes(coord[4:6],'big') not in profiles: raise ValueError('unsupported profile')
     funding = parse_tx(p.inputs[0][b'\0']); selected = int.from_bytes(tx['inputs'][0]['prevout'][32:], 'little')

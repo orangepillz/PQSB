@@ -1,6 +1,9 @@
 # PQSB request protocol 1: PSBTv0 and BBQr
 
-Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+This specification defines the sole supported enumerable PQSB version 1.
+The test-only secret oracle is separate from production watch-only code.
+
+
 
 Status: normative wire contract for coordinated implementation. The C0 codec
 implements bounded PSBT parsing and lossless maps, **not payment authorization**.
@@ -49,7 +52,7 @@ whether the vault may enter a new authorization.
 ## Proprietary namespace and fields
 
 Keys use standard proprietary encoding: `fc || CompactSize(13) ||
-ASCII("COLDCARD-PQSB") || CompactSize(subtype)`. No extra key data is allowed
+ASCII("PQSB") || CompactSize(subtype)`. No extra key data is allowed
 for these protocol-1 fields. Other namespaces and unrecognized generic records
 are preserved byte for byte. Unknown subtypes **inside this namespace** are
 rejected by the semantic layer, as are fields in the wrong scope. Standard
@@ -90,7 +93,7 @@ profile, modify an output, silently widen search authority or start a distinct
 session on an already reserved vault. More search dimensions require another
 reviewed protocol version.
 
-The request binding is SHA256 of `ASCII("COLDCARD-PQSB/REQUEST") || 00 ||
+The request binding is SHA256 of `ASCII("PQSB/REQUEST") || 00 ||
 U16BE(1) || canonical_PSBT`. Here canonical_PSBT serializes maps with keys
 sorted lexicographically by raw bytes; removes only global subtype 2; uses
 state `00`; contains the original unsigned transaction; and has no final
@@ -140,3 +143,5 @@ upload/download and microSD remain fallbacks. Tests must separately identify
 wire codec, rendered QR decoding, simulator scanner, and physical scanner
 coverage. BBQr carries bytes; ownership, request binding and script validation
 provide the checks needed after transport.
+
+PQSB metadata uses proprietary prefix `PQSB`; unrelated unknown metadata follows the ordinary preservation rules. Coordinates and global protocol version are exactly U16BE(1). Bitcoin transaction version remains 2 and PSBT container version remains 0.

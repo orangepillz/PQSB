@@ -12,8 +12,6 @@ sys.path.insert(0, str(ROOT.parents[1]))
 import derivation_oracle as derive
 
 REFERENCE_COMMIT = '944bc932151ea61bfd4774b6855a36a2b96b62bb'
-FIXTURE_UID = bytes(range(12))
-FIXTURE_COUNTER = 7
 
 MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 PASSPHRASE = 'TREZOR'
@@ -38,6 +36,7 @@ def reference_lock(secret):
 
 
 def generate(version=1):
+    if type(version) is not int or version != 1: raise ValueError("unsupported version")
     from qsb2.tx import p2wsh_address
     seed = bip39_seed()
     if seed.hex() != KNOWN_SEED:
@@ -46,14 +45,11 @@ def generate(version=1):
               'status': 'PUBLIC SECRET TEST FIXTURES; NOT A WALLET EXPORT; NEVER FUND',
               'reference_commit': REFERENCE_COMMIT, 'mnemonic': MNEMONIC, 'passphrase': PASSPHRASE,
               'binary_seed_hex': seed.hex(), 'root_hex': hmac.digest(seed, derive.ROOT_DOMAIN + version.to_bytes(2,'big'), 'sha512').hex(),
-              'account_origin': {'device_uid_hex': FIXTURE_UID.hex(), 'counter': FIXTURE_COUNTER}, 'vectors': []}
-    if version == 2:
-        result.pop('account_origin')
-        result['account_index'] = '0'
+              'account_index': '0', 'vectors': []}
     for network in derive.NETWORKS:
         for construction, profiles in [('segwit-pins', derive.SEGWIT), ('legacy', derive.LEGACY)]:
             for profile in profiles:
-                coord = derive.Coordinates(network, construction, profile, derive.account_id(FIXTURE_UID, FIXTURE_COUNTER) if version==1 else bytes(32), 'receive', 0, version)
+                coord = derive.Coordinates(network, construction, profile, bytes(32), 'receive', 0, version)
                 secret = derive.derive(seed, coord)
                 lock = reference_lock(secret)  # Constructor enforces pinned scalar/setup constraints.
                 item = dict(network=network, construction=construction, profile=profile, account=coord.account.hex(),
@@ -74,7 +70,7 @@ def generate(version=1):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
-    parser.add_argument('--version', type=int, choices=(1,2), default=1)
+    parser.add_argument('--version', type=int, choices=(1,), default=1)
     args = parser.parse_args()
     result = generate(args.version)
     file = ROOT / ('derivation-v%d-vectors.json' % args.version)

@@ -35,6 +35,12 @@ class ModeTests(unittest.TestCase):
                     self.assertIn('Software wallet',page);self.assertIn('Hardware wallet',page)
                     self.assertNotRegex(page,r'\b(?:COLDCARD|Coldcard|Q)\b')
                     self.assertIn('/app.css',page)
+                    with patch.object(demo, 'explorer_page', return_value='<html>Public explorer</html>') as explorer:
+                        self.assertEqual(request('/hardware/explorer?t='+watch.token)[0],200)
+                        explorer.assert_called_once()
+                        self.assertEqual(request('/hardware/explorer?t='+demo.TOKEN)[0],403)
+                        self.assertEqual(request('/hardware/explainer?t='+watch.token)[0],200)
+                        self.assertEqual(request('/hardware/explainer?t='+demo.TOKEN)[0],403)
                     load.assert_not_called()
                     self.assertEqual(request('/api/new',watch.token,{})[0],403)
                     self.assertEqual(request('/api/state',watch.token)[0],403)

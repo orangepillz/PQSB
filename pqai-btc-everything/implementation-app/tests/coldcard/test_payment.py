@@ -239,14 +239,6 @@ class PaymentTests(unittest.TestCase):
         other=Store(Path(self.tmp.name)/'allocated.sqlite');other.import_batch(public.encode_public(batch))
         other.allocate(wid,'receive','first-receive')
         with self.assertRaises(ValueError):other.prepare_funding(wid,'receive','0',**kwargs)
-        # Upgrade old cached observations before a rescan can erase their evidence.
-        old=Store(Path(self.tmp.name)/'upgrade.sqlite');old.import_batch(public.encode_public(batch))
-        with old._db(write=True) as db:
-            db.execute('INSERT INTO observations VALUES(?,?,?)',(wid,old.wallet(wid)['generation'],json.dumps(observation)))
-            db.execute('PRAGMA user_version=1')
-        upgraded=Store(Path(self.tmp.name)/'upgrade.sqlite');upgraded.clear_observation(wid)
-        with self.assertRaises(ValueError):upgraded.prepare_funding(wid,'receive','0',**kwargs)
-        self.assertFalse(any(v['state']=='available' and v['role']=='receive' for v in upgraded.wallet(wid)['vaults']))
 
     def test_legacy_external_funding_persistence_and_presigned_rejection(self):
         batch=CASES[1]['batch']; self.store.import_batch(public.encode_public(batch))

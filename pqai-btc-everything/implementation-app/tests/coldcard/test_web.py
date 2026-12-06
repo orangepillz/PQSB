@@ -76,7 +76,7 @@ class WatchHTTPTests(unittest.TestCase):
         self.assertEqual(self.request('/api/watch/discovery/plan',raw=b' '*4097)[0],400)
         self.assertEqual(self.request('/api/watch/discovery/import',raw=b'{}',
             headers={'Content-Length':str(4*1024*1024+1)})[0],400)
-        batch=next(b for b in json.loads((HERE/'public-v2-vectors.json').read_text()) if b['network']=='regtest')
+        batch=next(b for b in json.loads((HERE/'public-v1-vectors.json').read_text()) if b['network']=='regtest')
         detail=self.ok('/api/watch/discovery/import',dict(batch=json.dumps(batch),label='Recovery'))
         self.assertTrue(detail['discovery_only']);self.assertTrue(detail['allocation_disabled'])
         self.assertEqual(self.request('/api/watch/allocate',dict(wallet_id=detail['wallet_id'],role='receive',request_id='blocked'))[0],400)
@@ -93,7 +93,7 @@ class WatchHTTPTests(unittest.TestCase):
         renamed = self.ok('/api/watch/rename', {'wallet_id': wid, 'label': 'Renamed public fixture'})
         self.assertEqual(renamed['label'], 'Renamed public fixture')
         backup = self.ok('/api/watch/backup')
-        self.assertEqual(backup['format'], 'coldcard-pqsb-watch-backup')
+        self.assertEqual(backup['format'], 'pqsb-watch-backup')
         restored = self.ok('/api/watch/restore', {'backup': json.dumps(backup)})
         self.assertIn(wid, restored['allocation_disabled'])
         detail = self.ok('/api/watch/wallet', {'wallet_id': wid})

@@ -30,7 +30,7 @@ def build_funding(template_psbt, previous_txs, wallet, role, index, amount, fee,
         for key in mapping:
             kind,_=key_type(key)
             if kind in (2,7,8,19,20): raise ValueError('presigned funding templates are not accepted')
-            if kind==252 and proprietary_parts(key)[0]==b'COLDCARD-PQSB': raise ValueError('PQSB spend metadata in ordinary funding template')
+            if kind==252 and proprietary_parts(key)[0]==b'PQSB': raise ValueError('PQSB spend metadata in ordinary funding template')
         if mapping.get(b'\x03',b'\1\0\0\0')!=b'\1\0\0\0': raise ValueError('funding requires SIGHASH_ALL')
         ident=item['prevout'][:32][::-1].hex(); vout=int.from_bytes(item['prevout'][32:],'little')
         if ident not in previous or vout>=len(previous[ident][1]['outputs']): raise ValueError('missing independently hashed funding input')
@@ -52,7 +52,7 @@ def build_funding(template_psbt, previous_txs, wallet, role, index, amount, fee,
         pay.address_script(external_change_address,wallet['network'])
     globals_=dict(template.global_map)
     for key in globals_:
-        if key_type(key)[0]==252 and proprietary_parts(key)[0]==b'COLDCARD-PQSB': raise ValueError('PQSB request metadata in external funding')
+        if key_type(key)[0]==252 and proprietary_parts(key)[0]==b'PQSB': raise ValueError('PQSB request metadata in external funding')
     globals_[b'\0']=pay.serialize_tx(tx,unsigned=True)
     return PSBT(globals_,maps,[{} for _ in tx['outputs']]).serialize()
 

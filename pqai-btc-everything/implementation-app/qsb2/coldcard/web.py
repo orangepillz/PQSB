@@ -122,7 +122,7 @@ class WatchApp:
             generations = dict(job.get('completed_generations', {}))
         if view['status'] == 'complete':
             current = {w['wallet_id']:w['generation'] for w in self.store.wallet_index()
-                       if w['network']==network and w['derivation_version']==2 and w['allocation_disabled']}
+                       if w['network']==network and w['allocation_disabled']}
             if current != generations or time.time()-view.get('checked_at',0)>120:
                 view.update(status='refresh-required',message='Previous scan completed; coverage changed or aged. Resume to refresh.')
         return view
@@ -140,7 +140,7 @@ class WatchApp:
         if network not in ('main','regtest') or network not in self.clients:
             raise ValueError('No local Core backend configured for this network')
         selected = [w for w in self.store.wallet_index() if w['network']==network
-                    and w['derivation_version']==2 and w['allocation_disabled']]
+                    and w['allocation_disabled']]
         if not 1 <= len(selected) <= MAX_WALLETS or sum(w['vault_count'] for w in selected)>MAX_VAULTS:
             raise ValueError('Import 1..104 recovery wallets with at most 3328 vaults for one network')
         ids = [w['wallet_id'] for w in selected]
@@ -248,7 +248,6 @@ class WatchApp:
         if path == '/api/watch/discovery/import':
             from .public import parse_public, encode_public
             batch=parse_public(body['batch'])
-            if batch['derivation_version']!=2: raise ValueError('Discovery import requires v2; v1 needs original public metadata')
             result=self.store.import_batch(encode_public(batch),body['label'],recovery=True)
             return self.detail(result['wallet_id'])
         if path == '/api/watch/import':
@@ -341,7 +340,7 @@ def handler_for(app):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; worker-src 'self'; media-src 'self' blob:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             self.send_header('Content-Length', str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -361,7 +360,7 @@ def handler_for(app):
                 from qsb2.app_shell import render_shell
                 page = render_shell((ASSETS / 'watch.html').read_text(), 'hardware', getattr(app, 'software_token', None), app.token)
                 return self.send(200, page.encode(), 'text/html; charset=utf-8')
-            if path in ('/watch.js', '/watch.css', '/app.css', '/transport.js', '/transport.css',
+            if path in ('/watch.js', '/watch-views.js', '/watch.css', '/app.css', '/transport.js', '/transport.css',
                         '/vendor/transport-primitives.js', '/vendor/qr-scanner.min.js',
                         '/vendor/qr-scanner-worker.min.js', '/vendor/qr-scanner-worker-code.js'):
                 # Static assets contain no credentials or wallet records.

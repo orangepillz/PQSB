@@ -90,7 +90,7 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.store.import_batch(raw(conflicting))
         self.assertEqual(len(self.store.wallet(self.wid)['vaults']), 3)
         different = copy.deepcopy(self.b)
-        different['account'] = '11' * 32
+        different['account'] = '00' * 28 + '11111111'
         different['wallet_id'] = public.wallet_identity(different['network'], different['construction'], different['profile'], different['account'], different['wallet_tag'])
         with self.assertRaises(ValueError): self.store.import_batch(raw(different))
         self.assertEqual(len(self.store.wallets()), 1)
@@ -124,11 +124,11 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(restored.allocate(self.wid, 'receive', 'r0'), issued)
         restored.import_batch(raw(batch((3, 4))))
         with self.assertRaises(ValueError): restored.allocate(self.wid, 'receive', 'new')
-        new_account = batch((0,), account='22' * 32, salt='new-account')
+        new_account = batch((0,), account='00' * 28 + '22222222', salt='new-account')
         restored.import_batch(raw(new_account))
         self.assertEqual(restored.allocate(new_account['wallet_id'], 'receive', 'fresh')['index'], '0')
 
-    def test_stale_merge_preserves_issued_highwater_and_blocks_other_profiles(self):
+    def test_stale_merge_preserves_issued_highwater_and_isolates_other_wallets(self):
         self.store.import_batch(raw(self.b))
         stale = self.store.backup()
         self.store.allocate(self.wid, 'receive', 'r0')
@@ -137,8 +137,8 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([v['state'] for v in self.store.wallet(self.wid)['vaults']], ['issued', 'issued', 'quarantined'])
         b = batch((8,), salt='tag-other'); b['wallet_tag'] = '33' * 32
         b['wallet_id'] = public.wallet_identity(b['network'], b['construction'], b['profile'], b['account'], b['wallet_tag'])
-        self.assertTrue(self.store.import_batch(raw(b))['allocation_disabled'])
-        with self.assertRaises(ValueError): self.store.allocate(b['wallet_id'], 'receive', 'bypass')
+        self.assertFalse(self.store.import_batch(raw(b))['allocation_disabled'])
+        self.assertEqual(self.store.allocate(b['wallet_id'], 'receive', 'independent')['index'], '8')
         saved = json.loads(self.store.backup())
         original = next(w for w in saved['wallets'] if w['wallet_id'] == self.wid)
         self.assertEqual(original['floors']['receive'], '2')
@@ -146,6 +146,11 @@ class StoreTests(unittest.TestCase):
     def test_strict_backup_and_all_or_nothing_restore(self):
         self.store.import_batch(raw(self.b))
         before = self.store.backup()
+        envelope = json.loads(before)
+        self.assertEqual((envelope['format'], envelope['version']), ('pqsb-watch-backup', 1))
+        for required in ('payments', 'fundings'):
+            bad = json.loads(before); del bad['wallets'][0][required]
+            with self.assertRaises(ValueError): self.store.restore(json.dumps(bad))
         for field in ('seed', 'credentials', 'observation', 'token'):
             bad = json.loads(before); bad[field] = 'forbidden'
             with self.assertRaises(ValueError): self.store.restore(json.dumps(bad))

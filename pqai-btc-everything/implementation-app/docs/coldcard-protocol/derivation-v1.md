@@ -1,17 +1,10 @@
-# COLDCARD PQSB deterministic derivation, version 1
+# PQSB deterministic derivation, version 1
 
-Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+This specification defines the sole supported enumerable PQSB version 1.
+The test-only secret oracle is separate from production watch-only code.
 
-This document fixes the v1 derivation math and public account namespace. It does
-not authorize signing. Durable one-time state, verification of account origin,
-and restoration policy are separate gates. The executable oracle is exclusively
-under `tests/coldcard/`; production watch-only code MUST NOT import it, create
-wallet secrets, or invoke its derivation helpers.
 
-The words MUST, MUST NOT, and SHOULD describe requirements for interoperable v1
-implementations. A future algorithm change MUST receive a new version; v1
-encoding, profile tables, labels, sampling and rejection order MUST remain
-unchanged for recovery.
+The test-only oracle MUST NOT be imported by production watch-only code.
 
 ## Secret input
 
@@ -26,37 +19,15 @@ No additional entropy, random salt, or separately backed-up secret pool is
 required. The only other inputs are the documented public coordinates below.
 Ordinary authentication/session tokens are outside this wallet derivation.
 
-## Public account namespace and recovery
+## Enumerable public account namespace
 
-For the v1 device-origin namespace:
-
-```
-account32 = SHA256(ASCII("COLDCARD-PQSB/ACCOUNT") || 00 || U16BE(1) ||
-                   original_device_uid12 || U32BE(original_verified_counter))
-```
-
-The domain terminator is one NUL byte, not the two characters backslash and
-zero. The UID is the full 12-byte identifier. The counter is an unsigned
-32-bit value. Both are public, documented recovery metadata. No truncated UID
-or host-endian encoding is permitted.
-
-Recovery MUST use the original exported account32, or recompute it from the
-original UID/counter tuple if retained. Never substitute the restoring device's
-live UID or counter. The account32 alone is sufficient public recovery metadata;
-the raw tuple is not a separately required backup. The pure mathematical
-derivation also accepts any opaque
-32-byte account identifier; account provenance and whether it may be allocated
-or signed are checked separately by the device authority layer. This account
-hash is not evidence that a vault was never disclosed. An unverified host claim
-about a UID/counter cannot grant signing authority.
-
-Retain account coordinates in public backups: efficient discovery from only the
-seed is not guaranteed if every coordinate copy is lost. Hashing the tuple does
-not establish unlinkability against someone who knows a UID and searches its
-small counter space; receiving scripts and wallet tags also permit linkage.
-
-Example: UID `000102030405060708090a0b`, counter 7 gives account
-`cec0c23e753d1c6fee7677bbb0b9c7cfca553af3fcfbe9c8050f010b72732eda`.
+`account32 = 28 zero bytes || U32BE(account_index)`. Reject nonzero reserved
+bytes. The mathematical account range is 0..2^32-1 and index range 0..2^64-1;
+normal allocation/discovery policy is narrower. No UID, hardware counter, extra
+entropy or separately backed-up account identifier enters derivation. The active
+BIP39 seed and exact passphrase reproduce the public namespace. Wrong passphrases
+produce different valid namespaces. Discovery does not recreate one-time signing
+authority or trusted history; see [discovery-v1.md](discovery-v1.md).
 
 ## Coordinate encoding
 
@@ -69,7 +40,7 @@ exactly 47 bytes, with no JSON, varints, optional fields or terminators:
 | 2 | 1 | Network: main=0, regtest=1 |
 | 3 | 1 | Construction: segwit-pins=0, legacy=1 |
 | 4 | 2 | Profile identifier |
-| 6 | 32 | Public account identifier |
+| 6 | 32 | 28 zero bytes followed by U32BE(account_index) |
 | 38 | 1 | Role: receive=0, change=1 |
 | 39 | 8 | Vault index, 0 through 2^64−1 |
 
@@ -88,10 +59,10 @@ specified profile; it MUST NOT silently substitute another.
 Let H(key,data) mean HMAC-SHA512 with its full 64-byte output:
 
 ```
-root = H(binary_seed, ASCII("COLDCARD-PQSB/ROOT") || 00 || U16BE(1))
+root = H(binary_seed, ASCII("PQSB/ROOT") || 00 || U16BE(1))
 
 block[j] = H(root,
-    ASCII("COLDCARD-PQSB/STREAM") || 00 || coordinates47 ||
+    ASCII("PQSB/STREAM") || 00 || coordinates47 ||
     U8(length(purposeASCII)) || purposeASCII || U32BE(vector) || U32BE(item) || U64BE(j))
 ```
 
@@ -117,7 +88,7 @@ encoding and must preserve the old implementation.
 Derive a public, seed-bound wallet tag separately from every secret purpose:
 
 ```
-wallet_tag32 = H(root, ASCII("COLDCARD-PQSB/WALLET-TAG") || 00 || coordinates47[0:38])[0:32]
+wallet_tag32 = H(root, ASCII("PQSB/WALLET-TAG") || 00 || coordinates47[0:38])[0:32]
 ```
 
 The slice contains version, network, construction, profile and account, excluding
@@ -212,7 +183,7 @@ wallet secrets. The full-secret oracle is deliberately outside `qsb2/`.
 has format `pqsb-secret-test-vectors`, version 1, and an explicit NEVER FUND
 warning. It is **not** the public wallet schema and MUST be rejected by public
 wallet importers. It contains the known public 12-word `abandon ... about`
-mnemonic, passphrase `TREZOR`, BIP39 seed, derived root, original UID/counter,
+mnemonic, passphrase `TREZOR`, BIP39 seed, derived root, enumerable account index zero,
 and 26 construction/profile/network cases at receive index zero. Each case
 contains exact context bytes, every scalar/auxiliary/cosigner value, public key,
 commitments, script bytes/hash and SegWit funding address. Legacy uses a bare
@@ -221,7 +192,7 @@ scriptPubKey and intentionally has no ordinary address.
 The oracle's values instantiate local pinned-reference constructors, checking
 spacing, uniqueness, script limits, and Legacy rejection constraints. Other
 tests cover coordinate/passphrase separation, NFKD passphrase equivalence,
-unbiased-rejection behavior, stream chunking, exact account hashing, invalid
+unbiased-rejection behavior, stream chunking, canonical enumerable account encoding, invalid
 coordinates, DER equivalence/mutations and deterministic retry isolation.
 This is an independently authored derivation implementation with reference
 construction checks; it is not two independently implemented KDFs or a formal
@@ -237,7 +208,7 @@ manufacture entropy. These tests do not prove the complete quantum threat model.
 Re-deriving the same coordinates deliberately recovers the same secrets. It
 provides no proof that they were never disclosed. Seed restoration, an unspent
 output, cancellation, a lost response, host rollback, or a reorganization MUST
-NOT automatically permit a different spend. Account origin/counter verification,
+NOT automatically permit a different spend. Fresh-seed provenance verification,
 anti-rollback state, multi-device allocation and durable disclosure reservation
 remain separate authority requirements before production signing is enabled.
 

@@ -14,8 +14,7 @@ explicit navigation to that mode. Never enter hardware-wallet secrets in either
 mode. A compatible device must implement the documented PQSB protocol; the UI
 is vendor-neutral, not a promise of support by every existing device.
 
-Historical internal module names and versioned wire/derivation identifiers remain
-unchanged so existing exports, backups and signed requests remain compatible.
+Internal module names remain implementation details. The sole supported contract is enumerable PQSB v1.
 
 ## Launch
 
@@ -45,8 +44,8 @@ broadcast is supported only by an explicit user action on a verified SegWit paym
 ## Public wallet use
 
 Import a Q public batch and name the wallet. Both `version` and
-`derivation_version` must match: integer 1 for legacy v1, integer 2 for enumerable v2.
-For replacement recovery, use [v2 discovery](discovery-v2.md); discovery imports
+`derivation_version` must match: integer 1 for the sole enumerable contract; purpose is mandatory.
+For replacement recovery, use [v1 discovery](discovery-v1.md); discovery imports
 cannot replenish a fresh allocation pool. Different wallets coexist
 in one database. Verify the wallet identifier **and actual receiving address or
 bare script on Q**. The seed-bound public tag distinguishes active passphrases,
@@ -145,7 +144,7 @@ failed verification prevents result export and broadcast. Both P and T exports
 are available after verification. Core acceptance is a separate policy check;
 only the explicit broadcast button submits a verified SegWit payment.
 
-Backup version 2 includes requests and final public bytes. Restore retains
+Backup version 1 includes requests and final public bytes. Restore retains
 reservations but clears trusted verification and chain status. Select a restored
 request and use **Reverify restored result** before exporting or submitting it.
 This verifies the saved result; it never grants permission for a new Q disclosure.
@@ -164,3 +163,9 @@ The payment browser test uses public F4 fixtures, rendered QR decoding, camera
 video input, the real verifier and restart persistence. Its Core is synthetic;
 it does not establish mempool acceptance or mining. The transport test covers
 malformed frames, bounded decompression, interruption and camera cleanup.
+
+## Public backup schema
+
+The public backup format is `pqsb-watch-backup`, version 1. Payment and funding
+request/result fields are mandatory. Restore remains conservative about authority
+and requires independent verification of saved transaction results before broadcast.

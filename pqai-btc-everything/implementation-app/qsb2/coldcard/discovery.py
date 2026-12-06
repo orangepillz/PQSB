@@ -3,7 +3,7 @@ import json
 import re
 from . import public
 
-FORMAT = 'coldcard-pqsb-discovery-request'
+FORMAT = 'pqsb-discovery-request'
 MAX_REQUEST_BYTES = 2048
 MAX_COUNT = 64
 ORDINARY_ACCOUNTS = 8
@@ -19,7 +19,7 @@ def decimal(value, bits):
 
 def validate_request(value):
     public._exact(value,FIELDS,'discovery request')
-    if value['format'] != FORMAT or type(value['version']) is not int or value['version']!=2:
+    if value['format'] != FORMAT or type(value['version']) is not int or value['version']!=1:
         raise ValueError('unsupported discovery request')
     public._profile(value['network'],value['construction'],value['profile'])
     account=decimal(value['account_index'],32); start=decimal(value['start'],64)
@@ -54,14 +54,13 @@ def plan(network, account_start='0', account_count=1, start='0', count=4):
         for construction,profiles in (('segwit-pins',public.SEGWIT),('legacy',public.LEGACY)):
             for profile in profiles:
                 for role in ('receive','change'):
-                    result.append(validate_request(dict(format=FORMAT,version=2,network=network,
+                    result.append(validate_request(dict(format=FORMAT,version=1,network=network,
                         construction=construction,profile=profile,account_index=str(account),role=role,start=start,count=count)))
     return result
 
 
 def coverage(wallet):
     """Only imported exact ranges; chain coverage independently tied to generation."""
-    if wallet['derivation_version']!=2: return None
     ranges={}
     for role in ('receive','change'):
         intervals=[]
@@ -95,7 +94,7 @@ def import_stream(store, stream, label='Recovered Q wallet', max_batches=4096):
             raise ValueError('bulk line/count limit; earlier batches remain imported')
         if raw.endswith(b'\n'): raw=raw[:-1]
         batch=public.parse_public(raw)
-        if batch['derivation_version']!=2: raise ValueError('bulk discovery requires v2 batches')
+        if batch['derivation_version']!=1: raise ValueError('bulk discovery requires v1 batches')
         result=store.import_batch(public.encode_public(batch),label,recovery=True)
         wallets.add(result['wallet_id']); count+=1
     if not count: raise ValueError('empty discovery export')

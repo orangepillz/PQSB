@@ -1,6 +1,9 @@
 # Coldcard PQSB finite public batches, version 1
 
-Version 1 remains unchanged. See [the explicit version-2 derivation and wire rules](derivation-v2.md) and [bounded discovery](discovery-v2.md) for seed-only enumerable recovery.
+This specification defines the sole supported enumerable PQSB version 1.
+The test-only secret oracle is separate from production watch-only code.
+
+
 
 This is a public-only interchange contract and development implementation. It does not enable production Q signing or establish that a key is safe to disclose. The companion app imports finite vault batches; it cannot extend them using an xpub or generate PQSB secrets. Secret fixture files in `tests/coldcard` are deliberately incompatible with this format and must never be funded.
 
@@ -10,8 +13,9 @@ The transport is UTF-8 JSON, at most 2 MiB, with no duplicate object keys or non
 
 | Batch field | Required value |
 | --- | --- |
-| `format` | `"coldcard-pqsb-public"` |
+| `format` | `"pqsb-public"` |
 | `version` | Integer `1` |
+| `purpose` | Required `"allocated"` or `"discovery"`; not part of wallet identity |
 | `derivation_version` | Integer `1` |
 | `network` | `"main"` or `"regtest"` |
 | `construction` | `"segwit-pins"` or `"legacy"` |
@@ -40,14 +44,14 @@ The parser reconstructs the script and checks the reference script-size and opco
 The Q account coordinate is public, not additional secret entropy or a random derivation salt:
 
 ```
-account = SHA256("COLDCARD-PQSB/ACCOUNT\0" || U16BE(1) || UID12 || U32BE(counter))
-wallet_id = SHA256("COLDCARD-PQSB/WALLET\0" || U16BE(1)
+account = 28 zero bytes || U32BE(account_index)
+wallet_id = SHA256("PQSB/WALLET\0" || U16BE(1)
                    || U8(network) || U8(construction) || U16BE(profile) || account || wallet_tag)
 ```
 
-The quoted domains denote ASCII bytes including the trailing zero byte. Network codes are main=0 and regtest=1; construction codes are segwit-pins=0 and legacy=1. `account` in the second formula is the raw 32-byte coordinate. Backing up the public account coordinate suffices for derivation; a batch need not expose the raw device UID or counter. This document does not establish that enrollment-counter provenance or journal durability has been implemented or validated on Q.
+The quoted domains denote ASCII bytes including the trailing zero byte. Network codes are main=0 and regtest=1; construction codes are segwit-pins=0 and legacy=1. `account` in the second formula is the raw 32-byte coordinate. Account coordinates are enumerable and require no device UID/counter backup. This document does not establish that enrollment-counter provenance or journal durability has been implemented or validated on Q.
 
-The `wallet_tag` is derived by the authoritative derivation-v1 specification from the active BIP39 binary seed and the wallet-level coordinates (version, network, construction, profile, account), independent of role and index. It separates seeds and passphrase wallets that share a device account coordinate. It is public metadata supplied by Q; the companion accepts it without deriving or possessing the seed.
+The `wallet_tag` is derived by the authoritative derivation-v1 specification from the active BIP39 binary seed and the wallet-level coordinates (version, network, construction, profile, account), independent of role and index. It separates seeds and passphrase wallets that share an enumerable account coordinate. It is public metadata supplied by Q; the companion accepts it without deriving or possessing the seed.
 
 The wallet identifier is a public metadata consistency hash, **not authentication**. It does not include the vault commitments. Anyone can copy or invent a public tag and construct a consistent batch and wallet identifier. The parser cannot establish that the tag was derived from the claimed active seed. The user must verify the active wallet/account and the actual receiving script or address on Q through the eventual authenticated device workflow. A matching wallet identifier alone cannot prove device ownership or prevent replacement of vault commitments.
 
@@ -75,3 +79,5 @@ Imported material permits watch-only reconstruction and transaction coordination
 The tests cover every supported profile on both networks against reference-generated, publicly compromised fixtures, with secret constructors disabled during public reconstruction. They also cover strict field/type checks, uint64 string boundaries, public-point validation, commitment constraints, duplicate coordinates/keys, batch cardinality and input bounds. These are host protocol tests, not hardware persistence or full signing validation.
 
 `tests/coldcard/public-v1-vectors.json` is a shared, public-only fixture containing a JSON array of 26 ordinary batch objects, one per network/construction/profile. Each array element individually conforms to this import format; the outer array is a test corpus, not a second import envelope. Its commitments and public keys correspond to the intentionally compromised derivation fixtures and must never receive funds. A test checks the entire corpus exactly against exports produced from the reference locks. Firmware consumers can use the public corpus without loading secret fixture files.
+
+Purpose is mandatory. Pure derivation defaults to discovery. Discovery/recovery imports permanently quarantine this wallet ID, including subsequent allocated batches. Unrelated seed/passphrase wallet IDs remain independent. A purpose label is not authenticated signing authority. Canonical account reserved bytes must be zero.

@@ -176,9 +176,9 @@ body:not(.explore) #ex_reload { display: none; }
 .views button { min-width: 140px; min-height: 0; padding: 8px 16px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 500 15px var(--text); }
 .views button:hover { color: var(--ink); opacity: 1; }
 .views button[aria-selected="true"] { background: var(--btn); color: var(--btn-ink); }
-body.explore main > :not(header):not(.viewbar):not(#explorer):not(#err) { display: none !important; }
+body.explore main > :not(header):not(.wallet-modes):not(.viewbar):not(#explorer):not(#err) { display: none !important; }
 body:not(.explore) #explorer { display: none; }
-body.learn main > :not(header):not(.viewbar):not(#learn):not(#err) { display: none !important; }
+body.learn main > :not(header):not(.wallet-modes):not(.viewbar):not(#learn):not(#err) { display: none !important; }
 body:not(.learn) #learn { display: none; }
 #explorer .exbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #explorer .exbar:not(:has(button)) { display: none; }
@@ -194,4 +194,3 @@ body:not(.learn) #learn { display: none; }
 .wallet-modes a[aria-current="page"] { background:var(--btn); color:var(--btn-ink); border-color:var(--btn); }
 .wallet-modes a:hover { background:var(--tint); color:var(--ink); }
 .wallet-modes a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-body.explore main > .wallet-modes, body.learn main > .wallet-modes { display:flex !important; }

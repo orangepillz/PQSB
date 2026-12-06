@@ -949,6 +949,7 @@ class Handler(BaseHTTPRequestHandler):
         data = body if isinstance(body, bytes) else (json.dumps(body) if kind == 'application/json' else body).encode()
         self.send_response(code)
         self.send_header('Content-Type', kind + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
@@ -1023,8 +1024,16 @@ def integrated_handler(watch):
     class IntegratedHandler(WatchHandler, Handler):
         def do_GET(self):
             path = urlparse(self.path).path
+            if path in ('/hardware/explorer', '/hardware/explainer'):
+                if not self.authorized(True):
+                    return self.send(403, {'error': 'token or host'})
+                # Shared public reference views, without loading software-wallet state.
+                if path.endswith('/explorer'):
+                    return self._send(200, explorer_page(), 'text/html')
+                with open(EXPLAINER_PAGE, 'rb') as source:
+                    return self._send(200, source.read(), 'text/html', fonts=True)
             if path == '/' or path == '/hardware' or path.startswith('/api/watch/') or path in (
-                    '/watch.js', '/watch.css', '/app.css', '/transport.js', '/transport.css') or path.startswith('/vendor/'):
+                    '/watch.js', '/watch-views.js', '/watch.css', '/app.css', '/transport.js', '/transport.css') or path.startswith('/vendor/'):
                 return WatchHandler.do_GET(self)
             if path == '/software' and self._host_ok() and secrets.compare_digest(
                     parse_qs(urlparse(self.path).query).get('t', [''])[0], TOKEN):
@@ -1616,6 +1625,7 @@ async function refresh(force) {
 function exSrc(hash) { return '/explorer?t=' + encodeURIComponent(T) + (hash ? '#' + hash : ''); }
 const VIEWS = [['build', 'v_build'], ['explore', 'v_explore'], ['learn', 'v_learn']];
 function showView(which, hash) {
+  const url = new URL(location.href); url.searchParams.set('view', which); history.replaceState(null, '', url);
   const ex = which === 'explore';
   document.body.classList.toggle('explore', ex); document.body.classList.toggle('learn', which === 'learn');
   for (const [v, id] of VIEWS) el(id).setAttribute('aria-selected', String(v === which));

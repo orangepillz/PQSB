@@ -1,4 +1,9 @@
-# Public v2 discovery transport and finite coverage
+# Public v1 discovery transport and finite coverage
+
+This specification defines the sole supported enumerable PQSB version 1.
+The test-only secret oracle is separate from production watch-only code.
+
+
 
 The Q derives public batches from its active BIP39 context. The companion never
 receives seed material, scalar pools, auxiliary secrets or solver jobs. This
@@ -10,7 +15,7 @@ A discovery request is UTF-8 JSON, at most **2048 bytes**, with exactly these
 fields (duplicate keys and non-JSON numbers are invalid):
 
 ```json
-{"format":"coldcard-pqsb-discovery-request","version":2,"network":"regtest","construction":"segwit-pins","profile":64,"account_index":"0","role":"receive","start":"0","count":4}
+{"format":"pqsb-discovery-request","version":1,"network":"regtest","construction":"segwit-pins","profile":64,"account_index":"0","role":"receive","start":"0","count":4}
 ```
 
 Network/construction/profile must belong to the published tables. `account_index`
@@ -22,7 +27,7 @@ this untrusted request before deriving any material. It grants no authority.
 
 Request files use JSON; QR requests use BBQr **J**, including single frames.
 The format discriminator prevents confusing a request with a public-wallet batch.
-Public response batches retain `coldcard-pqsb-public`, with both versions 2 and
+Public response batches retain `pqsb-public`, with both versions 1 and
 required `purpose: "discovery"`. Explicit recovery/bulk imports quarantine their
 wallets even if a supplied batch claims `purpose: "allocated"`.
 MicroSD bulk responses use NDJSON: one complete bounded public batch per line,
@@ -34,7 +39,7 @@ failure/cancel, and is idempotent. Retrying the file safely resumes progress.
 
 HTTP discovery endpoints are `/api/watch/discovery/plan` (explicit rectangle),
 `/api/watch/discovery/request` (validated J bytes) and
-`/api/watch/discovery/import` (one validated v2 batch). All require the existing
+`/api/watch/discovery/import` (one validated v1 batch). All require the existing
 local app token. The streaming browser submits bounded individual lines rather
 than buffering the full export into one HTTP body. No credentials enter these
 public files. The Python `discovery.import_stream` API also uses bounded readline.
@@ -44,7 +49,7 @@ public files. The Python `discovery.import_stream` API also uses bounded readlin
 Initial preview: account 0, both roles, indexes 0..3, all 13 profiles on the
 explicitly selected network. Full supported ordinary-range sweep: accounts
 0..7, indexes 0..15, both roles and all profiles: **3328 vaults per network**.
-The v2 ordinary allocation policy must stay within this documented range, allocate
+The v1 ordinary allocation policy must stay within this documented range, allocate
 sequentially and never silently skip indexes. This companion does not implement
 or grant that allocation authority. Firmware must enforce it if/when introduced.
 
@@ -70,7 +75,7 @@ requires rescanning history. No txindex, wallet RPC or external explorer is used
 Batch purpose is not part of mathematical wallet identity and is never trusted
 as signing authority. Ordinary `allocated` imports support finite new-wallet
 receiving only until that wallet has been quarantined. Quarantine is permanent
-per v2 wallet ID, avoiding collisions between unrelated seeds at account zero.
+per v1 wallet ID, avoiding collisions between unrelated seeds at account zero.
 
 Public backups preserve convenient metadata but cannot prove no prior signing.
 Restoring a backup remains allocation-quarantined. The existing bounded backup
@@ -80,16 +85,16 @@ secret or prerequisite to repeat seed-only discovery.
 
 ## Practical replacement workflow
 
-The following Q bulk-sweep controls are **implemented in an isolated firmware
-integration draft, not yet available in the reviewed/released firmware**. Do not
-assume companion support enables these device controls or restores authority.
+This workflow requires compatible firmware implementing the discovery session
+and provenance gates. Companion support alone does not enable device controls
+or restore authority.
 
 1. Restore the BIP39 words and exact passphrase on Q; select the intended network.
    For a small preview, use this companion's planner with account 0, both roles,
    indexes 0..3 and all profiles. Transfer individual validated JSON requests by
    microSD or BBQr J, review them on Q, and import the public responses. A preview
    is a convenience check, never a gap-based stopping rule.
-2. For broad recovery, the planned Q **Full finite microSD sweep** generates all
+2. For broad recovery, the Q **Full finite microSD sweep** generates all
    208 intervals on demand and writes one NDJSON file containing 3,328 public
    vaults. A single fresh primary-PIN discovery session covers the sweep; source,
    context and epoch remain checked before each public write. The trusted device
@@ -100,9 +105,9 @@ assume companion support enables these device controls or restores authority.
    ranges and chain freshness. Empty preview results or intermediate gaps do not
    justify stopping the finite sweep. Repeat separately on another intended
    network; explicitly extend targeted ranges when needed.
-4. Cancel on Q to retain a verified public prefix. After file readback, the draft
+4. Cancel on Q to retain a verified public prefix. After file readback, the device
    emits a public JSON checkpoint containing only format
-   `coldcard-pqsb-discovery-checkpoint`, version 2, network and canonical decimal
+   `pqsb-discovery-checkpoint`, version 1, network and canonical decimal
    `next` cursor 0..3328. **Resume public sweep** validates this bounded untrusted
    cursor, shows the skipped prefix and requires a new PIN session. Import every
    retained NDJSON file, including earlier prefixes. The checkpoint is not seed
@@ -113,68 +118,22 @@ assume companion support enables these device controls or restores authority.
 
 Completing this workflow covers only the stated finite range. It does not prove
 absence of funds at higher/sparse accounts or indexes, nor prove that a prior
-signature was never disclosed. Version 1 remains metadata-dependent: retain its
-original public account metadata; the v2 sweep cannot enumerate v1 namespaces.
+signature was never disclosed. A finite discovery sweep establishes only its
+explicitly covered coordinates and never restores missing spending authority.
 
-## Costs and tests
+## Validation scope
 
-A measured isolated Core 32.1 regtest run imported 104 wallets / 3,328 public
-vaults in 79.289 seconds, scanned 102 blocks in 13.342 seconds across 13 bounded
-rounds, and fetched exactly 102 block bodies with 10,506 cache hits. Reopening the
-SQLite database resumed in 0.783 seconds with no new body fetches; a funding-block
-reorg also passed. These small-chain measurements do not establish mainnet costs.
-Reproduce using a full Q public regtest sweep (no secret inputs):
-
-```sh
-python tests/coldcard/regtest_discovery.py \
-  --bitcoin-bin /absolute/path/bitcoin/bin \
-  --public-ndjson /absolute/path/pqsb-sweep.ndjson \
-  --evidence /absolute/path/discovery-regtest-evidence.json
-```
-
-The benchmark creates and stops its own isolated regtest node and never spends.
-Its coinbase fixtures deliberately fund a public vault repeatedly for observation
-testing; that is not the supported ordinary one-time funding workflow.
-
-Core RPC connections are reused within each worker thread, with refreshed cookie
-authentication on every request. Errors close that thread's connection. An
-idempotent read retries a transport failure once to recover a socket closed during
-a long signing session; transaction submission is never automatically retried.
-This avoids exhausting host TCP source ports during broad scans. Aggregate
-completion becomes refresh-required when its covered wallet generations change,
-another recovery wallet is imported, or its oldest observation exceeds 120 seconds.
-The selected wallet's balances and coverage refresh as the bulk job progresses.
-
-A full measured sweep on the development host's actual native MicroPython binary
-with a **512 KiB heap** generated all 3,328 public vaults across 208 intervals in
-**202,220 ms**, producing **35,378,528 bytes** (about 35.4 MB). Public file and
-checkpoint readback passed; the actual companion strictly validated every batch,
-including discovery purpose. Final live heap was 143,584 bytes allocated and
-374,560 free, not peak usage or loaded-Q-UI memory. UI, SD and session checks in
-this throughput test were modeled; separate tests exercise the draft authority
-policy. These are **host simulator measurements, not physical-Q performance or
-flash/SD durability evidence**. Firmware menu integration and combined loaded-UI
-validation remain pending.
-
-Use streaming microSD for broad sweeps; this file fits the companion's 64 MiB /
-4096-batch import limits. QR is practical for small intervals. The earlier
-per-profile frame-size estimate implied about 5.4 hours of ideal V15/250ms QR
-frame dwell for the full sweep, before retries; that is not measured optical
-throughput. Mainnet whole-block scan cost is not established by these tests.
-
-Tests cover both versions and every profile/network, wrong passphrase/network
-separation, canonical account encoding, bounded requests, overflow, streamed
-partial import/retry, exact coverage, quarantine and v2 no-change PSBTs. Browser
-tests decode actual request QR pixels and exercise streaming import/reload. Draft
-sweep tests cover all coordinates, one-session iteration, grant expiry,
-cancellation and bounded resume. They do not establish replacement-Q signing
-safety or physical optical reliability.
-
+Current tests exercise the sole v1 vectors, purpose/quarantine boundaries,
+bounded requests, exact range coverage, streamed import, and browser QR exchange.
+Earlier measured workflows are retained only in [historical delivery evidence](delivery.md).
+Their timing, sources and bytes are not measurements of the current protocol.
+Use streaming microSD for broad sweeps and QR for short intervals. Mainnet
+whole-history scan cost and physical optical performance are not established.
 
 ## Companion batch chain scan
 
 After importing public recovery files, select their network and choose **Scan /
-resume all recovered wallets**. The companion selects up to 104 quarantined v2
+resume all recovered wallets**. The companion selects up to 104 quarantined v1
 wallets / 3,328 vaults on that network and runs bounded rounds automatically.
 Cancel retains per-wallet observations; resume or restart continues saved
 checkpoints. New imports invalidate generation coverage; restart the job to
