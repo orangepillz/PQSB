@@ -34,8 +34,8 @@ broadcast is supported only by an explicit user action on a verified SegWit paym
 
 ## Public wallet use
 
-Import a Q public batch and name the wallet. The public envelope retains version 1;
-its explicit derivation version distinguishes legacy v1 from enumerable v2.
+Import a Q public batch and name the wallet. Both `version` and
+`derivation_version` must match: integer 1 for legacy v1, integer 2 for enumerable v2.
 For replacement recovery, use [v2 discovery](discovery-v2.md); discovery imports
 cannot replenish a fresh allocation pool. Different wallets coexist
 in one database. Verify the wallet identifier **and actual receiving address or
